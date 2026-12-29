@@ -8,6 +8,17 @@ Lehká služba v Node.js (bez externích runtime závislostí), která poskytuje
 - **Rozlišuje typ výpadku**: jiná zpráva pro `DOWN` (služba opravdu neběží) a jiná pro `UP` (chyba na proxy/síti), `MAINTENANCE`, `PENDING`, `UNMONITORED` či nedostupný monitoring.
 - **Podporuje obsahovou negociaci**: prohlížečům vrací HTML, API klientům (`Accept: application/json`) strukturovaný JSON.
 
+## Ukázky vzhledu
+
+### HTTP 502 · Služba nedostupná (`DOWN`) s aktivním incidentem
+![Chybová stránka HTTP 502 pro Nextcloud se stavem DOWN, kartou aktivního incidentu Kernel panic, 91.2% uptime pilulkou a heartbeat barem](docs/images/error-down-incident.png)
+
+### HTTP 504 · Služba běží, chyba na proxy (`UP`) a varování na TLS certifikát
+![Chybová stránka HTTP 504 pro Grafanu se stavem UP (chyba na proxy), 100% uptime pilulkou, varováním Cert Exp. 9 dní a zeleným heartbeat barem](docs/images/error-proxy-up.png)
+
+### HTTP 503 · Plánovaná údržba (`MAINTENANCE`) s aktivní kartou údržby
+![Chybová stránka HTTP 503 pro Plex Media Server se stavem MAINTENANCE, kartou aktivní údržby, 99.6% uptime pilulkou a heartbeat barem](docs/images/error-maintenance.png)
+
 ## Dokumentace
 
 Podrobná technická a provozní dokumentace je rozdělena do následujících příruček:
