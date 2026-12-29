@@ -19,48 +19,42 @@ const STATE_META = {
     tone: 'down',
     icon: `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/></svg>`,
     headline: (name) => `${name} je momentálně nedostupná`,
-    explanation: () =>
-      'Monitoring Uptime Kuma potvrzuje, že samotná služba neodpovídá. Chyba pravděpodobně není na straně vašeho zařízení ani připojení — služba mohla být zastavena, restartována nebo se potýká s výpadkem.',
+    explanation: () => 'Uptime Kuma potvrzuje, že samotná služba neodpovídá.',
   },
   UP: {
     label: 'Běží, chyba na proxy (UP)',
     tone: 'proxy',
     icon: `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 16H3Z"/><path d="M12 9v4M12 17h.01"/></svg>`,
     headline: (name) => `Chyba spojení přes proxy ke službě ${name}`,
-    explanation: (code) =>
-      `Monitoring Uptime Kuma hlásí, že služba běží, ale reverzní proxy vrátila HTTP ${code}. Pravděpodobně jde o chybu síťového routování mezi proxy a backendem, nesprávný cílový port nebo dočasný timeout.`,
+    explanation: (code) => `Uptime Kuma hlásí službu jako běžící, ale reverzní proxy vrátila HTTP ${code}.`,
   },
   MAINTENANCE: {
     label: 'Plánovaná údržba (MAINTENANCE)',
     tone: 'maintenance',
     icon: `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
     headline: (name) => `${name} je v plánované údržbě`,
-    explanation: () =>
-      'Na službě právě probíhá plánovaná údržba nebo aktualizace. Jakmile údržba skončí, stránka bude znovu dostupná.',
+    explanation: () => 'Na službě právě probíhá plánovaná údržba.',
   },
   PENDING: {
     label: 'Ověřuje se (PENDING)',
     tone: 'pending',
     icon: `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
     headline: (name) => `Dostupnost služby ${name} se ověřuje`,
-    explanation: () =>
-      'Monitoring Uptime Kuma zaznamenal problém a právě ověřuje, zda jde o krátkodobý výpadek (např. restart aplikace) nebo delší nedostupnost.',
+    explanation: () => 'Uptime Kuma právě ověřuje dostupnost služby.',
   },
   UNMONITORED: {
     label: 'Není v monitoringu',
     tone: 'unknown',
     icon: `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`,
     headline: (name) => `${name} dočasně neodpovídá`,
-    explanation: (code) =>
-      `Proxy server vrátil chybu HTTP ${code}, protože cílová služba neodpověděla. Pro tuto doménu nebyl v Uptime Kuma nalezen přiřazený monitor, takže nelze rozlišit výpadek služby od chyby routování.`,
+    explanation: (code) => `Proxy server vrátil HTTP ${code}; pro tuto doménu není v Uptime Kuma monitor.`,
   },
   MONITORING_UNAVAILABLE: {
     label: 'Monitoring nedostupný',
     tone: 'unknown',
     icon: `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 20 20"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/></svg>`,
     headline: (name) => `${name} dočasně neodpovídá`,
-    explanation: (code) =>
-      `Proxy server vrátil chybu HTTP ${code}. Samotný monitoring Uptime Kuma je momentálně nedostupný nebo není nakonfigurován, proto zobrazujeme obecnou informaci o výpadku.`,
+    explanation: (code) => `Proxy server vrátil HTTP ${code}; monitoring Uptime Kuma je momentálně nedostupný.`,
   },
 };
 
@@ -107,12 +101,6 @@ function formatAgeCs(ageMs) {
   if (minutes < 60) return `před ${minutes} min`;
   const hours = Math.floor(minutes / 60);
   return `před ${hours} h ${minutes % 60} min`;
-}
-
-function formatMatchSourceCs(matchSource) {
-  if (matchSource === 'manual') return 'Ruční mapování';
-  if (matchSource === 'auto') return 'Automaticky podle hostname';
-  return 'Výchozí (bez monitoru)';
 }
 
 const HEARTBEAT_SLOTS = 45;
@@ -340,7 +328,6 @@ export function renderErrorHtml({
   statusCode,
   requestUri = '/',
   resolved,
-  autoReloadSeconds = 30,
   generatedAt = new Date().toISOString(),
 }) {
   const code = HTTP_STATUS_INFO[statusCode] ? statusCode : 502;
@@ -356,7 +343,6 @@ export function renderErrorHtml({
   const safeGeneratedAt = escapeHtml(formatDateTimeCs(generatedAt));
   const lastSyncFormatted = formatDateTimeCs(resolved.monitoring.lastSuccessAt);
   const ageFormatted = formatAgeCs(resolved.monitoring.ageMs);
-  const reloadSec = Number.isFinite(autoReloadSeconds) && autoReloadSeconds > 0 ? Math.floor(autoReloadSeconds) : 0;
 
   const responseTimeText =
     resolved.monitor && typeof resolved.monitor.responseTimeMs === 'number'
@@ -902,33 +888,6 @@ export function renderErrorHtml({
       transform: translateY(1px);
     }
 
-    .reload-control {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.55rem;
-      min-block-size: 44px;
-      padding: 0.4rem 0.75rem;
-      border-radius: 10px;
-      background: var(--surface-elevated);
-      border: 1px solid var(--border);
-      color: var(--text-muted);
-      font-size: 0.92rem;
-      cursor: pointer;
-    }
-
-    .reload-control input[type="checkbox"] {
-      inline-size: 1.1rem;
-      block-size: 1.1rem;
-      accent-color: var(--primary);
-      cursor: pointer;
-    }
-
-    .countdown-value {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      color: var(--text);
-      font-weight: 600;
-    }
-
     details {
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -1032,7 +991,6 @@ export function renderErrorHtml({
       .kuma-pill,
       .metric-item,
       .btn,
-      .reload-control,
       .stale-banner,
       details {
         border: 1px solid CanvasText;
@@ -1078,10 +1036,6 @@ export function renderErrorHtml({
           ${kumaRowHtml}
           <dl class="metrics-grid">
             <div class="metric-item">
-              <dt>Služba</dt>
-              <dd>${safeName}</dd>
-            </div>
-            <div class="metric-item">
               <dt>Poslední úspěšné načtení</dt>
               <dd>${escapeHtml(lastSyncFormatted)}${ageFormatted ? ` (${escapeHtml(ageFormatted)})` : ''}</dd>
             </div>
@@ -1118,15 +1072,6 @@ export function renderErrorHtml({
           </a>`
               : ''
           }
-
-          ${
-            reloadSec > 0
-              ? `<label class="reload-control" for="auto-reload-toggle">
-            <input type="checkbox" id="auto-reload-toggle" checked>
-            <span>Automatické obnovení za <span id="countdown" class="countdown-value" aria-live="off">${reloadSec} s</span></span>
-          </label>`
-              : ''
-          }
         </div>
 
         <details>
@@ -1136,14 +1081,6 @@ export function renderErrorHtml({
             <dd>${code} ${escapeHtml(httpInfo.title)} — ${escapeHtml(httpInfo.summary)}</dd>
             <dt>Požadovaná cesta</dt>
             <dd>${safeUri}</dd>
-            <dt>Spárování monitoru</dt>
-            <dd>${escapeHtml(formatMatchSourceCs(resolved.matchSource))}</dd>
-            ${
-              resolved.monitor
-                ? `<dt>Monitor v Uptime Kuma</dt>
-            <dd>${escapeHtml(resolved.monitor.name)}${resolved.monitor.id ? ` (ID: ${escapeHtml(resolved.monitor.id)})` : ''}${resolved.monitor.type ? ` · ${escapeHtml(resolved.monitor.type)}` : ''}</dd>`
-                : ''
-            }
             <dt>Stránka vygenerována</dt>
             <dd>${safeGeneratedAt}</dd>
           </dl>
@@ -1163,8 +1100,6 @@ export function renderErrorHtml({
     (() => {
       const retryBtn = document.getElementById('retry-btn');
       const announcer = document.getElementById('live-announcer');
-      const toggle = document.getElementById('auto-reload-toggle');
-      const countdownEl = document.getElementById('countdown');
 
       const announce = (message) => {
         if (!announcer) return;
@@ -1174,59 +1109,11 @@ export function renderErrorHtml({
         });
       };
 
-      const reloadNow = () => {
-        announce('Obnovuji stránku.');
-        window.location.reload();
-      };
-
       if (retryBtn) {
-        retryBtn.addEventListener('click', reloadNow);
-      }
-
-      const initialSeconds = ${reloadSec};
-      if (toggle && countdownEl && initialSeconds > 0) {
-        let remaining = initialSeconds;
-        let timerId = null;
-
-        const updateLabel = () => {
-          countdownEl.textContent = toggle.checked ? remaining + ' s' : 'pozastaveno';
-        };
-
-        const startTimer = () => {
-          stopTimer();
-          timerId = window.setInterval(() => {
-            if (!toggle.checked) return;
-            remaining -= 1;
-            if (remaining <= 0) {
-              stopTimer();
-              reloadNow();
-              return;
-            }
-            updateLabel();
-          }, 1000);
-        };
-
-        const stopTimer = () => {
-          if (timerId !== null) {
-            window.clearInterval(timerId);
-            timerId = null;
-          }
-        };
-
-        toggle.addEventListener('change', () => {
-          if (toggle.checked) {
-            if (remaining <= 0) remaining = initialSeconds;
-            announce('Automatické obnovení zapnuto.');
-            startTimer();
-          } else {
-            announce('Automatické obnovení pozastaveno.');
-            stopTimer();
-          }
-          updateLabel();
+        retryBtn.addEventListener('click', () => {
+          announce('Obnovuji stránku.');
+          window.location.reload();
         });
-
-        updateLabel();
-        startTimer();
       }
     })();
   </script>
