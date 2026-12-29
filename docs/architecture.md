@@ -25,35 +25,35 @@ Následující diagram zachycuje tři hlavní provozní situace: běžné zachyc
 
 ```mermaid
 sequenceDiagram
-    actor U as "Uživatel / API klient"
-    participant N as "Nginx Proxy Manager"
-    participant B as "Backend služba"
-    participant E as "npm-error-page"
-    participant K as "Uptime Kuma (/metrics)"
+    actor U as Uživatel / API klient
+    participant N as Nginx Proxy Manager
+    participant B as Backend služba
+    participant E as npm-error-page
+    participant K as Uptime Kuma (/metrics)
 
-    loop "Na pozadí každých POLL_INTERVAL_MS (15 s)"
-        E->>K: "GET /metrics (Basic Auth, timeout 3 s)"
-        alt "Uptime Kuma odpovídá"
-            K-->>E: "200 OK (Prometheus metriky)"
-            Note over E: "Atomická aktualizace in-memory cache"
-        else "Výpadek nebo timeout Uptime Kuma"
-            K--xE: "Chyba / AbortSignal.timeout"
-            Note over E: "Cache zůstává zachována (isStale po CACHE_STALE_AFTER_MS)"
+    loop Na pozadí každých POLL_INTERVAL_MS (15 s)
+        E->>K: GET /metrics (Basic Auth, timeout 3 s)
+        alt Uptime Kuma odpovídá
+            K-->>E: 200 OK (Prometheus metriky)
+            Note over E: Atomická aktualizace in-memory cache
+        else Výpadek nebo timeout Uptime Kuma
+            K--xE: Chyba / AbortSignal.timeout
+            Note over E: Cache zůstává zachována (isStale po CACHE_STALE_AFTER_MS)
         end
     end
 
-    Note over U,B: "Scénář 1: Výpadek backendu (502 / 503 / 504)"
-    U->>N: "GET https://sluzba.domena.cz/cesta"
-    N->>B: "proxy_pass"
-    B--xN: "502 / 503 / 504"
-    N->>E: "Interní GET /error/502 (X-Forwarded-Host, X-Original-URI, Accept)"
-    alt "npm-error-page je dostupný"
-        E-->>N: "200 OK (HTML nebo JSON z cache)"
-        N-->>U: "502 / 503 / 504 (tělo z npm-error-page, původní URL)"
-    else "Scénář 2: Samotný npm-error-page selže"
-        E--xN: "500 / 502 / 503 / 504"
-        Note over N: "recursive_error_pages on -> /__npm_error_fallback"
-        N-->>U: "502 / 503 / 504 (statický fallback-error.html)"
+    Note over U,B: Scénář 1 - Výpadek backendu (502 / 503 / 504)
+    U->>N: GET https://sluzba.domena.cz/cesta
+    N->>B: proxy_pass
+    B--xN: 502 / 503 / 504
+    N->>E: Interní GET /error/502 (X-Forwarded-Host, X-Original-URI, Accept)
+    alt npm-error-page je dostupný
+        E-->>N: 200 OK (HTML nebo JSON z cache)
+        N-->>U: 502 / 503 / 504 (tělo z npm-error-page, původní URL)
+    else Scénář 2 - Samotný npm-error-page selže
+        E--xN: 500 / 502 / 503 / 504
+        Note over N: recursive_error_pages on -> /__npm_error_fallback
+        N-->>U: 502 / 503 / 504 (statický fallback-error.html)
     end
 ```
 
