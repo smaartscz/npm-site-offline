@@ -8,6 +8,16 @@ Lehká služba v Node.js (bez externích runtime závislostí), která poskytuje
 - **Rozlišuje typ výpadku**: jiná zpráva pro `DOWN` (služba opravdu neběží) a jiná pro `UP` (chyba na proxy/síti), `MAINTENANCE`, `PENDING`, `UNMONITORED` či nedostupný monitoring.
 - **Podporuje obsahovou negociaci**: prohlížečům vrací HTML, API klientům (`Accept: application/json`) strukturovaný JSON.
 
+## Dokumentace
+
+Podrobná technická a provozní dokumentace je rozdělena do následujících příruček:
+
+- **[Architektura řešení](docs/architecture.md)** — mapa komponent, Mermaid sekvenční diagramy (běžný tok, výpadek Uptime Kuma, statický fallback), principy Nginx konfigurace, priorita párování monitorů, matice stavů a bezpečnost.
+- **[Průvodce nasazením](docs/deployment.md)** — předpoklady, API klíč Uptime Kuma, sdílená Docker síť, spuštění přes Docker Compose (včetně práv a SELinuxu), globální i per-host konfigurace NPM a produkční edge cases (Cloudflare, WebSockety, úmyslné `503`).
+- **[Konfigurace](docs/configuration.md)** — kompletní přehled všech 15 proměnných prostředí (`.env`), schéma a příklady `config/services.json` (wildcardy, hot-reload, `SIGHUP`) a úpravy vzhledu/textů.
+- **[Reference HTTP API](docs/api-reference.md)** — detailní popis endpointů `/error/:code`, `/api/status`, `/healthz` a `/preview/:code`, hlaviček, content negotiation a ukázky odpovědí.
+- **[Testování a troubleshooting](docs/testing-and-troubleshooting.md)** — lokální testy (`npm test`, `npm run demo`), testování `502`/`503`/`504` a nouzového fallbacku v reálném NPM, kontrolní seznam `curl -i` a tabulka častých problémů.
+
 ## Architektura
 
 ```mermaid
