@@ -16,6 +16,15 @@ Testovací sada v [test/](../test/) pokrývá:
 - [matcher.test.js](../test/matcher.test.js) — normalizaci hostname (port, IPv6, uppercase, nebezpečné znaky), `humanizeHostname`, wildcard priority, ruční i automatické párování a rozlišení `UNMONITORED` vs `MONITORING_UNAVAILABLE`.
 - [renderer.test.js](../test/renderer.test.js) — HTML šablonu, XSS escapování, sanitizaci `statusPageUrl`, dark-mode a přístupnostní značky i JSON výstup.
 - [integration.test.js](../test/integration.test.js) — reálný mock Uptime Kuma + skutečný HTTP server včetně `X-Preserve-Status: 1`, JSON negociace, timeoutu a zachování cache při výpadku Uptime Kuma.
+- [config.test.js](../test/config.test.js) — `loadConfig` (výchozí hodnoty, meze, booleany, `LOG_LEVEL`), `loadDotEnv` a bezpečné načítání `loadServicesMap`.
+- [docs-and-configs.test.js](../test/docs-and-configs.test.js) — validaci `config/services.example.json`, všech relativních Markdown odkazů a syntaxe Mermaid bloků v `README.md` a `docs/*.md`.
+
+### Automatický smoke test dema
+```bash
+npm run test:smoke
+```
+
+Spustí [scripts/smoke-demo.js](../scripts/smoke-demo.js), které dočasně nastartuje `scripts/demo-local.js` na portu `18088`, ověří skutečné HTTP kódy (`502` / `503` / `504`), obsah odpovědí i `Cache-Control: no-store` a proces poté čistě ukončí.
 
 ### Interaktivní lokální demo
 ```bash
@@ -90,3 +99,23 @@ curl -i -H "Accept: application/json" https://test.domena.cz/api/test
 | `POST` požadavek na nedostupný backend způsobí `405` nebo zdržení | V custom konfiguraci chybí `proxy_method GET;`, `proxy_pass_request_body off;` nebo `proxy_set_header Content-Length "";`. | Zkopíruj kompletní blok `location ~ ^/__npm_error/(502|503|504)$` z [server_proxy.conf](../nginx/custom/server_proxy.conf). |
 | Stránka zobrazuje `HTTP 200` místo `502` | V NPM direktivě `error_page` je omylem `=200` (např. `error_page 502 =200 /__npm_error/502;`), nebo jde o `/preview/:code`. | Odeber `=200` z `error_page` a pro testování přes NPM nepoužívej `/preview/:code`. |
 | V prohlížeči se stránka nenačítá s aktuálním stavem po opravě backendu | Cache prohlížeče (starý redirect nebo lokální cache) nebo vypnutý reload. | Ověř přes `curl -i`, že odpověď obsahuje `Cache-Control: no-store`, a stiskni `Zkusit znovu` / tvrdé obnovení (`Ctrl+Shift+R`). |
+
+## 4. Automatické CI testy před každým merge
+
+Repozitář obsahuje GitHub Actions workflow [.github/workflows/ci.yml](../.github/workflows/ci.yml), které se automaticky spouští při každém `pull_request` i `push` na větev `main`:
+
+- **`Tests (Node 20)` a `Tests (Node 22)`** — spustí `npm test` (unit, integrační, konfigurační a dokumentační testy) a `npm run test:smoke` (smoke test všech scénářů dema).
+- **`Docker & Nginx E2E`** — zvaliduje `docker compose config --quiet`, sestaví image `smaartscz/npm-error-page:ci` a spustí [scripts/ci-nginx-e2e.sh](../scripts/ci-nginx-e2e.sh):
+  - ověří běh v `--read-only` režimu pod non-root UID `1000` a odpověď `/healthz`,
+  - ověří `nginx -t` pro [server_proxy.conf](../nginx/custom/server_proxy.conf) i [error_page_snippet.conf](../nginx/custom/error_page_snippet.conf),
+  - provede reálné požadavky `GET`, `POST` i `Accept: application/json` proti nedostupnému upstreamu a zkontroluje zachování HTTP `502`, absenci `Location:` a přítomnost `Cache-Control: no-store`,
+  - zastaví `npm-error-page` a ověří nouzový fallback na [fallback-error.html](../nginx/custom/fallback-error.html).
+- **`CI`** — souhrnný job závislý na všech předchozích; projde pouze tehdy, když uspějí všechny ostatní joby.
+
+### Jak vynutit spuštění testů před merge na GitHubu
+Aby GitHub automaticky **zablokoval tlačítko Merge** při selhání testů:
+
+1. Otevři na GitHubu **Settings → Branches** (nebo **Settings → Rules → Rulesets**).
+2. Přidej pravidlo pro větev `main` a zapni **Require status checks to pass before merging**.
+3. Vyhledej a vyber status check **`CI`**.
+4. Doporučeno: zapni také **Require a pull request before merging** a ulož pravidlo.
