@@ -254,6 +254,12 @@ export function resolveServiceStatus({ host, servicesMap, kumaSnapshot, defaultS
     }
   }
 
+  const incidents = Array.isArray(kumaSnapshot?.incidents)
+    ? kumaSnapshot.incidents.filter(Boolean)
+    : kumaSnapshot?.incident
+      ? [kumaSnapshot.incident]
+      : [];
+
   return {
     host: normalizedHost || 'neznamy-host',
     displayName,
@@ -261,7 +267,8 @@ export function resolveServiceStatus({ host, servicesMap, kumaSnapshot, defaultS
     statusPageUrl,
     matchSource,
     state,
-    incident: kumaSnapshot?.incident ?? null,
+    incident: incidents[0] ?? null,
+    incidents,
     maintenances: Array.isArray(kumaSnapshot?.maintenances) ? kumaSnapshot.maintenances : [],
     monitor: monitor
       ? {
