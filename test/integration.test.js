@@ -267,3 +267,94 @@ test('integration: loads status page incident, heartbeats, and uptime %, and deg
     await close(mockKuma);
   }
 });
+
+test('integration: parses Uptime Kuma v2 incidents array and filters out unpinned entries', async () => {
+  const mockKuma = http.createServer((req, res) => {
+    if (req.url === '/metrics') {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end(METRICS);
+      return;
+    }
+    if (req.url === '/api/status-page/general') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          config: { slug: 'general' },
+          incidents: [
+            {
+              id: 4,
+              style: 'danger',
+              title: 'Testovací incident',
+              content: 'Halooo',
+              pin: true,
+              active: true,
+              createdDate: '2026-12-29 14:16:51',
+              lastUpdatedDate: '2026-12-29 14:21:14',
+              status_page_id: 1,
+            },
+            {
+              id: 3,
+              style: 'info',
+              title: 'Starý incident',
+              content: 'Neměl by se zobrazit.',
+              pin: false,
+              active: true,
+              createdDate: '2026-12-01 10:00:00',
+              lastUpdatedDate: null,
+              status_page_id: 1,
+            },
+          ],
+          publicGroupList: [],
+          maintenanceList: [],
+        })
+      );
+      return;
+    }
+    if (req.url === '/api/status-page/heartbeat/general') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ heartbeatList: {}, uptimeList: {} }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  const kumaUrl = await listen(mockKuma);
+  const config = loadConfig({
+    UPTIME_KUMA_URL: kumaUrl,
+    UPTIME_KUMA_STATUS_PAGE_SLUG: 'status/general',
+    UPTIME_KUMA_TIMEOUT_MS: '500',
+  });
+  const kumaClient = createKumaClient(config, { logger: { debug() {}, info() {}, warn() {}, error() {} } });
+  await kumaClient.refresh();
+
+  const server = createAppServer({
+    config,
+    kumaClient,
+    getServicesMap: () => ({ hosts: {} }),
+  });
+  const baseUrl = await listen(server);
+
+  try {
+    const html = await (
+      await fetch(`${baseUrl}/error/502`, {
+        headers: { 'X-Forwarded-Host': 'nextcloud.domena.cz', Accept: 'text/html' },
+      })
+    ).text();
+    assert.match(html, /Testovací incident/);
+    assert.match(html, /Halooo/);
+    assert.ok(!html.includes('Starý incident'));
+
+    const json = await (
+      await fetch(`${baseUrl}/error/502`, {
+        headers: { 'X-Forwarded-Host': 'nextcloud.domena.cz', Accept: 'application/json' },
+      })
+    ).json();
+    assert.equal(json.uptimeKuma.incident.title, 'Testovací incident');
+    assert.equal(json.uptimeKuma.incidents.length, 1);
+  } finally {
+    kumaClient.stop();
+    await close(server);
+    await close(mockKuma);
+  }
+});

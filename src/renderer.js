@@ -190,6 +190,11 @@ function renderIncidentCard(incident) {
         </section>`;
 }
 
+function renderIncidentCards(incidents) {
+  if (!Array.isArray(incidents) || incidents.length === 0) return '';
+  return incidents.map(renderIncidentCard).filter(Boolean).join('\n');
+}
+
 function renderMaintenanceCards(maintenances) {
   if (!Array.isArray(maintenances) || maintenances.length === 0) return '';
   return maintenances
@@ -295,6 +300,12 @@ export function renderErrorJson({ statusCode, requestUri = '/', resolved, genera
       }
     : null;
 
+  const incidentsList = Array.isArray(resolved.incidents)
+    ? resolved.incidents.filter(Boolean)
+    : resolved.incident
+      ? [resolved.incident]
+      : [];
+
   return {
     error: true,
     statusCode,
@@ -312,7 +323,8 @@ export function renderErrorJson({ statusCode, requestUri = '/', resolved, genera
       state: resolved.state,
       label: stateMeta.label,
       monitor: monitorPayload,
-      incident: resolved.incident ?? null,
+      incident: incidentsList[0] ?? null,
+      incidents: incidentsList,
       maintenances: Array.isArray(resolved.maintenances) ? resolved.maintenances : [],
       lastSuccessAt: resolved.monitoring.lastSuccessAt,
       ageMs: resolved.monitoring.ageMs,
@@ -371,7 +383,12 @@ export function renderErrorHtml({
         </div>`
       : '';
 
-  const incidentCardHtml = renderIncidentCard(resolved.incident);
+  const incidentsList = Array.isArray(resolved.incidents)
+    ? resolved.incidents.filter(Boolean)
+    : resolved.incident
+      ? [resolved.incident]
+      : [];
+  const incidentCardHtml = renderIncidentCards(incidentsList);
   const maintenanceCardsHtml = renderMaintenanceCards(resolved.maintenances);
   const kumaRowHtml = renderKumaMonitorRow({
     safeName,

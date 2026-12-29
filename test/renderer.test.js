@@ -169,3 +169,36 @@ test('renderErrorHtml renders incident card, maintenance card, heartbeat bar, up
   assert.match(html, /data-status="DOWN"/);
   assert.match(html, /data-status="UP"/);
 });
+
+test('renderErrorHtml and renderErrorJson handle multiple incidents from Uptime Kuma v2', () => {
+  const incidents = [
+    {
+      id: '4',
+      style: 'danger',
+      title: 'Testovací incident',
+      content: 'Halooo',
+      createdDate: '2026-12-29 14:16:51',
+      lastUpdatedDate: '2026-12-29 14:21:14',
+    },
+    {
+      id: '5',
+      style: 'warning',
+      title: 'Degradace sítě',
+      content: 'Vyšší latence.',
+      createdDate: '2026-12-29 14:18:00',
+      lastUpdatedDate: null,
+    },
+  ];
+  const resolved = makeResolved({ incidents });
+
+  const html = renderErrorHtml({ statusCode: 502, requestUri: '/', resolved });
+  assert.match(html, /Testovací incident/);
+  assert.match(html, /Halooo/);
+  assert.match(html, /Degradace sítě/);
+  assert.match(html, /Vyšší latence\./);
+
+  const json = renderErrorJson({ statusCode: 502, requestUri: '/', resolved });
+  assert.equal(json.uptimeKuma.incident.title, 'Testovací incident');
+  assert.equal(json.uptimeKuma.incidents.length, 2);
+  assert.equal(json.uptimeKuma.incidents[1].title, 'Degradace sítě');
+});

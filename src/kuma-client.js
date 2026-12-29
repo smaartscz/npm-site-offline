@@ -61,8 +61,17 @@ function normalizeMaintenances(rawList) {
   return result;
 }
 
+function normalizeIncidents(payload) {
+  if (Array.isArray(payload?.incidents)) {
+    return payload.incidents.map(normalizeIncident).filter(Boolean);
+  }
+  const single = normalizeIncident(payload?.incident);
+  return single ? [single] : [];
+}
+
 function parseStatusPagePayload(payload) {
-  const incident = normalizeIncident(payload?.incident);
+  const incidents = normalizeIncidents(payload);
+  const incident = incidents[0] ?? null;
   const maintenances = normalizeMaintenances(payload?.maintenanceList);
   const statusPageMonitorIdByName = new Map();
 
@@ -79,7 +88,7 @@ function parseStatusPagePayload(payload) {
     }
   }
 
-  return { incident, maintenances, statusPageMonitorIdByName };
+  return { incident, incidents, maintenances, statusPageMonitorIdByName };
 }
 
 function parseHeartbeatPayload(payload) {
@@ -151,6 +160,7 @@ export function createKumaClient(config, { fetchImpl = fetch, logger = console }
     lastError: null,
     consecutiveFailures: 0,
     incident: null,
+    incidents: [],
     maintenances: [],
     heartbeatsByMonitorId: new Map(),
     uptime24hByMonitorId: new Map(),
@@ -211,6 +221,7 @@ export function createKumaClient(config, { fetchImpl = fetch, logger = console }
           const data = await pageRes.value.json();
           const parsed = parseStatusPagePayload(data);
           state.incident = parsed.incident;
+          state.incidents = parsed.incidents;
           state.maintenances = parsed.maintenances;
           state.statusPageMonitorIdByName = parsed.statusPageMonitorIdByName;
         } catch (err) {
@@ -332,6 +343,7 @@ export function createKumaClient(config, { fetchImpl = fetch, logger = console }
       statusPageConfigured: state.statusPageConfigured,
       monitors: state.monitors,
       incident: state.incident,
+      incidents: state.incidents,
       maintenances: state.maintenances,
       heartbeatsByMonitorId: state.heartbeatsByMonitorId,
       uptime24hByMonitorId: state.uptime24hByMonitorId,
