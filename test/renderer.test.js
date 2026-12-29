@@ -66,18 +66,32 @@ test('renderErrorHtml includes accessible dark-mode markup, XSS escaping, and st
   assert.match(html, /nemusí být aktuální/);
   assert.match(html, /Zkusit znovu/);
   assert.match(html, /justify-content: center;/);
+  assert.match(html, /class="footer-reload"/);
+  assert.match(html, /id="auto-reload-toggle"/);
+  assert.match(html, /aria-pressed="true"/);
+  assert.match(html, /Obnovení za <span id="countdown" aria-live="off">30 s<\/span>/);
   assert.match(html, /aria-live="polite"/);
   assert.match(html, /forced-colors: active/);
   assert.ok(!html.includes('hostname-line'));
   assert.ok(!html.includes('class="explanation"'));
   assert.ok(!html.includes('class="metrics-grid"'));
-  assert.ok(!html.includes('auto-reload-toggle'));
   assert.ok(!html.includes('Spárování monitoru'));
   assert.ok(!html.includes('Monitor v Uptime Kuma'));
   assert.ok(!html.includes('<script>alert(1)</script>'));
   assert.ok(!html.includes('javascript:alert(1)'));
   assert.ok(!html.includes('https://fonts.googleapis.com'));
   assert.ok(!html.includes('cdn.jsdelivr.net'));
+});
+
+test('renderErrorHtml omits footer auto-refresh when autoReloadSeconds is 0', () => {
+  const html = renderErrorHtml({
+    statusCode: 502,
+    requestUri: '/',
+    autoReloadSeconds: 0,
+    resolved: makeResolved(),
+  });
+  assert.ok(!html.includes('id="auto-reload-toggle"'));
+  assert.ok(!html.includes('Obnovení za'));
 });
 
 test('renderErrorHtml and renderErrorJson explain UP proxy error differently from DOWN', () => {

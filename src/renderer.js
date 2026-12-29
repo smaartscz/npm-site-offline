@@ -337,6 +337,7 @@ export function renderErrorHtml({
   statusCode,
   requestUri = '/',
   resolved,
+  autoReloadSeconds = 30,
   generatedAt = new Date().toISOString(),
 }) {
   const code = HTTP_STATUS_INFO[statusCode] ? statusCode : 502;
@@ -351,6 +352,7 @@ export function renderErrorHtml({
   const safeGeneratedAt = escapeHtml(formatDateTimeCs(generatedAt));
   const lastSyncFormatted = formatDateTimeCs(resolved.monitoring.lastSuccessAt);
   const ageFormatted = formatAgeCs(resolved.monitoring.ageMs);
+  const reloadSec = Number.isFinite(autoReloadSeconds) && autoReloadSeconds > 0 ? Math.floor(autoReloadSeconds) : 0;
 
   const responseTimeText =
     resolved.monitor && typeof resolved.monitor.responseTimeMs === 'number'
@@ -904,9 +906,27 @@ export function renderErrorHtml({
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      gap: 0.5rem;
+      align-items: center;
+      gap: 0.5rem 1rem;
       color: var(--text-subtle);
       font-size: 0.84rem;
+    }
+
+    .footer-reload {
+      appearance: none;
+      background: none;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      font-variant-numeric: tabular-nums;
+      transition: color 140ms ease;
+    }
+
+    .footer-reload:hover {
+      color: var(--text-muted);
     }
 
     .visually-hidden {
@@ -1012,6 +1032,11 @@ export function renderErrorHtml({
 
   <footer>
     <span>Nginx Proxy Manager · Dynamická chybová stránka</span>
+    ${
+      reloadSec > 0
+        ? `<button type="button" id="auto-reload-toggle" class="footer-reload" aria-pressed="true" title="Kliknutím pozastavíte nebo obnovíte automatické obnovení">Obnovení za <span id="countdown" aria-live="off">${reloadSec} s</span></button>`
+        : ''
+    }
     <span>Host: ${safeHost}</span>
   </footer>
 
@@ -1030,11 +1055,73 @@ export function renderErrorHtml({
         });
       };
 
+      const reloadNow = () => {
+        announce('Obnovuji stránku.');
+        window.location.reload();
+      };
+
       if (retryBtn) {
-        retryBtn.addEventListener('click', () => {
-          announce('Obnovuji stránku.');
-          window.location.reload();
+        retryBtn.addEventListener('click', reloadNow);
+      }${
+        reloadSec > 0
+          ? `
+
+      const reloadToggle = document.getElementById('auto-reload-toggle');
+      const initialSeconds = ${reloadSec};
+      if (reloadToggle && initialSeconds > 0) {
+        let active = true;
+        let remaining = initialSeconds;
+        let timerId = null;
+
+        const updateText = () => {
+          reloadToggle.setAttribute('aria-pressed', active ? 'true' : 'false');
+          if (active) {
+            reloadToggle.innerHTML = 'Obnovení za <span id="countdown" aria-live="off">' + remaining + ' s</span>';
+          } else {
+            reloadToggle.textContent = 'Obnovení pozastaveno';
+          }
+        };
+
+        const stopTimer = () => {
+          if (timerId !== null) {
+            window.clearInterval(timerId);
+            timerId = null;
+          }
+        };
+
+        const startTimer = () => {
+          stopTimer();
+          timerId = window.setInterval(() => {
+            if (!active) return;
+            remaining -= 1;
+            if (remaining <= 0) {
+              stopTimer();
+              reloadNow();
+              return;
+            }
+            const countdown = document.getElementById('countdown');
+            if (countdown) {
+              countdown.textContent = remaining + ' s';
+            }
+          }, 1000);
+        };
+
+        reloadToggle.addEventListener('click', () => {
+          active = !active;
+          if (active) {
+            if (remaining <= 0) remaining = initialSeconds;
+            announce('Automatické obnovení zapnuto.');
+            startTimer();
+          } else {
+            announce('Automatické obnovení pozastaveno.');
+            stopTimer();
+          }
+          updateText();
         });
+
+        startTimer();
+      }`
+          : ''
       }
     })();
   </script>
