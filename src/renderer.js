@@ -115,9 +115,185 @@ function formatMatchSourceCs(matchSource) {
   return 'Výchozí (bez monitoru)';
 }
 
+const HEARTBEAT_SLOTS = 45;
+const HEARTBEAT_STATUS_LABELS = {
+  UP: 'V provozu',
+  DOWN: 'Výpadek',
+  PENDING: 'Ověřuje se',
+  MAINTENANCE: 'Údržba',
+  UNKNOWN: 'Neznámý',
+};
+
+function formatUptimePercent(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  if (Number.isInteger(value)) return `${value}%`;
+  return `${value.toFixed(1).replace(/\.0$/, '')}%`;
+}
+
+function getUptimeTone(value) {
+  if (value >= 99) return 'good';
+  if (value >= 90) return 'warn';
+  return 'bad';
+}
+
+function formatHeartbeatSpan(heartbeats) {
+  if (!Array.isArray(heartbeats) || heartbeats.length < 2) {
+    return 'historie';
+  }
+  const parseTs = (raw) => {
+    if (!raw || typeof raw !== 'string') return NaN;
+    const isoLike = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
+    return Date.parse(isoLike);
+  };
+  const first = parseTs(heartbeats[0]?.time);
+  const last = parseTs(heartbeats[heartbeats.length - 1]?.time);
+  if (!Number.isFinite(first) || !Number.isFinite(last) || last <= first) {
+    return `${heartbeats.length} kontrol`;
+  }
+  const minutes = Math.max(1, Math.round((last - first) / 60000));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} h`;
+  const days = Math.round(hours / 24);
+  return `${days} dní`;
+}
+
+function getIncidentTone(style) {
+  if (style === 'warning') return 'warning';
+  if (style === 'info') return 'info';
+  if (style === 'primary' || style === 'success') return 'primary';
+  return 'danger';
+}
+
+function renderIncidentCard(incident) {
+  if (!incident) return '';
+  const tone = getIncidentTone(incident.style);
+  const createdLine = incident.createdDate
+    ? `<div>Vytvořeno: ${escapeHtml(incident.createdDate)}</div>`
+    : '';
+  const updatedLine = incident.lastUpdatedDate
+    ? `<div>Aktualizováno: ${escapeHtml(incident.lastUpdatedDate)}</div>`
+    : '';
+  const metaHtml = createdLine || updatedLine ? `<div class="incident-meta">${createdLine}${updatedLine}</div>` : '';
+
+  return `<section class="incident-card" data-tone="${tone}" aria-label="Aktuální incident">
+          <div class="incident-bar" aria-hidden="true"></div>
+          <div class="incident-content">
+            <div class="incident-kicker">
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 16H3Z"/><path d="M12 9v4M12 17h.01"/></svg>
+              <span>Aktuální incident</span>
+            </div>
+            <h2 class="incident-title">${escapeHtml(incident.title)}</h2>
+            ${incident.content ? `<p class="incident-body">${escapeHtml(incident.content)}</p>` : ''}
+            ${metaHtml}
+          </div>
+        </section>`;
+}
+
+function renderMaintenanceCards(maintenances) {
+  if (!Array.isArray(maintenances) || maintenances.length === 0) return '';
+  return maintenances
+    .map(
+      (item) => `<section class="incident-card" data-tone="info" aria-label="Aktivní údržba">
+          <div class="incident-bar" aria-hidden="true"></div>
+          <div class="incident-content">
+            <div class="incident-kicker">
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+              <span>Aktivní údržba</span>
+            </div>
+            <h2 class="incident-title">${escapeHtml(item.title)}</h2>
+            ${item.description ? `<p class="incident-body">${escapeHtml(item.description)}</p>` : ''}
+          </div>
+        </section>`
+    )
+    .join('\n');
+}
+
+function renderKumaMonitorRow({ safeName, monitor, certDays, responseTimeText }) {
+  if (!monitor) return '';
+  const heartbeats = Array.isArray(monitor.heartbeats) ? monitor.heartbeats.slice(-HEARTBEAT_SLOTS) : [];
+  const uptime24h = typeof monitor.uptime24h === 'number' && Number.isFinite(monitor.uptime24h)
+    ? monitor.uptime24h
+    : null;
+  const uptimeLabel = formatUptimePercent(uptime24h);
+  const uptimeTone = uptime24h !== null ? getUptimeTone(uptime24h) : null;
+
+  const certPill =
+    certDays === null
+      ? ''
+      : certDays < 0
+        ? `<span class="kuma-pill" data-pill="bad">Cert Exp.: ${escapeHtml(certDays)} dní</span>`
+        : certDays <= 14
+          ? `<span class="kuma-pill" data-pill="warn">Cert Exp.: ${escapeHtml(certDays)} dní</span>`
+          : `<span class="kuma-pill" data-pill="good">Cert Exp.: ${escapeHtml(certDays)} dní</span>`;
+
+  const pingPill = responseTimeText
+    ? `<span class="kuma-pill" data-pill="neutral">${escapeHtml(responseTimeText)}</span>`
+    : '';
+
+  const emptyCount = Math.max(0, HEARTBEAT_SLOTS - heartbeats.length);
+  const ticks = [];
+  for (let i = 0; i < emptyCount; i += 1) {
+    ticks.push('<span class="hb-tick" data-status="EMPTY" aria-hidden="true"></span>');
+  }
+  let upCount = 0;
+  let downCount = 0;
+  for (const hb of heartbeats) {
+    const st = HEARTBEAT_STATUS_LABELS[hb.status] ? hb.status : 'UNKNOWN';
+    if (st === 'UP') upCount += 1;
+    if (st === 'DOWN') downCount += 1;
+    const parts = [HEARTBEAT_STATUS_LABELS[st]];
+    if (hb.time) parts.unshift(hb.time);
+    if (typeof hb.ping === 'number') parts.push(`${hb.ping} ms`);
+    if (hb.msg) parts.push(hb.msg);
+    ticks.push(`<span class="hb-tick" data-status="${st}" title="${escapeHtml(parts.join(' · '))}" aria-hidden="true"></span>`);
+  }
+
+  const spanLabel = formatHeartbeatSpan(heartbeats);
+  const barSummary = `Historie kontrol: ${heartbeats.length} vzorků (${upCount} v provozu, ${downCount} výpadků)${uptimeLabel ? `, dostupnost ${uptimeLabel}` : ''}`;
+
+  const barHtml =
+    heartbeats.length > 0
+      ? `<div class="kuma-bar-wrap">
+            <div class="uptime-bar" role="img" aria-label="${escapeHtml(barSummary)}">
+              ${ticks.join('')}
+            </div>
+            <div class="kuma-timeline" aria-hidden="true">
+              <span>${escapeHtml(spanLabel)}</span>
+              <span class="kuma-timeline-line"></span>
+              <span>nyní</span>
+            </div>
+          </div>`
+      : '';
+
+  return `<div class="kuma-row">
+          <div class="kuma-info">
+            <div class="kuma-title-line">
+              ${uptimeLabel ? `<span class="uptime-badge" data-tone="${uptimeTone}">${escapeHtml(uptimeLabel)}</span>` : ''}
+              <span class="kuma-service-name">${safeName}</span>
+            </div>
+            ${certPill || pingPill ? `<div class="kuma-pills">${certPill}${pingPill}</div>` : ''}
+          </div>
+          ${barHtml}
+        </div>`;
+}
+
 export function renderErrorJson({ statusCode, requestUri = '/', resolved, generatedAt = new Date().toISOString() }) {
   const httpInfo = HTTP_STATUS_INFO[statusCode] ?? HTTP_STATUS_INFO[502];
   const stateMeta = STATE_META[resolved.state] ?? STATE_META.UNMONITORED;
+
+  const monitorPayload = resolved.monitor
+    ? {
+        id: resolved.monitor.id,
+        name: resolved.monitor.name,
+        type: resolved.monitor.type,
+        responseTimeMs: resolved.monitor.responseTimeMs,
+        certDaysRemaining: resolved.monitor.certDaysRemaining,
+        certIsValid: resolved.monitor.certIsValid,
+        uptime24h: resolved.monitor.uptime24h ?? null,
+        heartbeatsCount: Array.isArray(resolved.monitor.heartbeats) ? resolved.monitor.heartbeats.length : 0,
+      }
+    : null;
 
   return {
     error: true,
@@ -135,7 +311,9 @@ export function renderErrorJson({ statusCode, requestUri = '/', resolved, genera
     uptimeKuma: {
       state: resolved.state,
       label: stateMeta.label,
-      monitor: resolved.monitor,
+      monitor: monitorPayload,
+      incident: resolved.incident ?? null,
+      maintenances: Array.isArray(resolved.maintenances) ? resolved.maintenances : [],
       lastSuccessAt: resolved.monitoring.lastSuccessAt,
       ageMs: resolved.monitoring.ageMs,
       isStale: resolved.monitoring.isStale,
@@ -192,6 +370,15 @@ export function renderErrorHtml({
           <span>Zobrazená data z Uptime Kuma nemusí být aktuální — poslední úspěšná synchronizace proběhla ${escapeHtml(lastSyncFormatted)}${ageFormatted ? ` (${escapeHtml(ageFormatted)})` : ''}.</span>
         </div>`
       : '';
+
+  const incidentCardHtml = renderIncidentCard(resolved.incident);
+  const maintenanceCardsHtml = renderMaintenanceCards(resolved.maintenances);
+  const kumaRowHtml = renderKumaMonitorRow({
+    safeName,
+    monitor: resolved.monitor,
+    certDays,
+    responseTimeText,
+  });
 
   return `<!doctype html>
 <html lang="cs">
@@ -407,6 +594,217 @@ export function renderErrorHtml({
       color: var(--text-subtle);
     }
 
+    .incident-card {
+      display: grid;
+      grid-template-columns: 4px 1fr;
+      gap: 1rem;
+      padding: 1rem 1.15rem;
+      border-radius: 12px;
+      background: #0d1320;
+      border: 1px solid var(--border);
+    }
+
+    .incident-bar {
+      border-radius: 999px;
+      background: #ef4444;
+    }
+
+    .incident-card[data-tone="warning"] .incident-bar { background: #f59e0b; }
+    .incident-card[data-tone="info"] .incident-bar { background: #60a5fa; }
+    .incident-card[data-tone="primary"] .incident-bar { background: #4ade80; }
+
+    .incident-content {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      min-width: 0;
+    }
+
+    .incident-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #fca5a5;
+    }
+
+    .incident-card[data-tone="warning"] .incident-kicker { color: #fde68a; }
+    .incident-card[data-tone="info"] .incident-kicker { color: #bfdbfe; }
+    .incident-card[data-tone="primary"] .incident-kicker { color: #bbf7d0; }
+
+    .incident-title {
+      margin: 0;
+      font-size: 1.12rem;
+      line-height: 1.3;
+      color: var(--text);
+    }
+
+    .incident-body {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 0.94rem;
+      white-space: pre-line;
+      word-break: break-word;
+    }
+
+    .incident-meta {
+      margin-top: 0.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+      font-size: 0.8rem;
+      color: var(--text-subtle);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kuma-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem 1.25rem;
+      padding: 1rem 1.15rem;
+      margin-bottom: 0.9rem;
+      border-radius: 12px;
+      background: #0d1320;
+      border: 1px solid var(--border);
+    }
+
+    .kuma-info {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      min-width: 11rem;
+      flex: 1 1 13rem;
+    }
+
+    .kuma-title-line {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+
+    .uptime-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.2rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      background: #4ade80;
+      color: #052e16;
+    }
+
+    .uptime-badge[data-tone="warn"] {
+      background: #fbbf24;
+      color: #451a03;
+    }
+
+    .uptime-badge[data-tone="bad"] {
+      background: #f87171;
+      color: #450a0a;
+    }
+
+    .kuma-service-name {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .kuma-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .kuma-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kuma-pill[data-pill="good"] {
+      background: #065f46;
+      color: #ecfdf5;
+    }
+
+    .kuma-pill[data-pill="warn"] {
+      background: #78350f;
+      color: #fef3c7;
+    }
+
+    .kuma-pill[data-pill="bad"] {
+      background: #7f1d1d;
+      color: #fee2e2;
+    }
+
+    .kuma-pill[data-pill="neutral"] {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .kuma-bar-wrap {
+      flex: 1 1 17rem;
+      min-width: 14rem;
+      max-width: 24rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    .uptime-bar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 3px;
+      width: 100%;
+    }
+
+    .hb-tick {
+      flex: 1 1 0;
+      min-width: 3px;
+      max-width: 8px;
+      height: 20px;
+      border-radius: 999px;
+      background: #1e293b;
+      transition: transform 120ms ease;
+    }
+
+    .hb-tick[data-status="UP"] { background: #4ade80; }
+    .hb-tick[data-status="DOWN"] { background: #f87171; }
+    .hb-tick[data-status="PENDING"] { background: #facc15; }
+    .hb-tick[data-status="MAINTENANCE"] { background: #60a5fa; }
+    .hb-tick[data-status="UNKNOWN"] { background: #64748b; }
+
+    .hb-tick:not([data-status="EMPTY"]):hover {
+      transform: scaleY(1.22);
+    }
+
+    .kuma-timeline {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.74rem;
+      color: var(--text-subtle);
+    }
+
+    .kuma-timeline-line {
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
     .metrics-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
@@ -611,6 +1009,10 @@ export function renderErrorHtml({
       .card,
       .http-pill,
       .status-badge,
+      .incident-card,
+      .kuma-row,
+      .uptime-badge,
+      .kuma-pill,
       .metric-item,
       .btn,
       .reload-control,
@@ -618,6 +1020,10 @@ export function renderErrorHtml({
       details {
         border: 1px solid CanvasText;
         box-shadow: none;
+      }
+
+      .hb-tick {
+        border: 1px solid CanvasText;
       }
 
       :where(a, button, input, summary):focus-visible {
@@ -647,8 +1053,12 @@ export function renderErrorHtml({
         <p class="explanation">${safeExplanation}</p>
         ${safeDescription ? `<p class="service-desc">${safeDescription}</p>` : ''}
 
+        ${incidentCardHtml}
+        ${maintenanceCardsHtml}
+
         <section aria-labelledby="monitoring-heading">
           <h2 id="monitoring-heading" class="section-title">Stav z monitoringu Uptime Kuma</h2>
+          ${kumaRowHtml}
           <dl class="metrics-grid">
             <div class="metric-item">
               <dt>Služba</dt>

@@ -82,6 +82,8 @@ services:
       UPTIME_KUMA_URL: http://uptime-kuma:3001
       # Nech prázdné, pokud má Uptime Kuma vypnutou autentizaci
       UPTIME_KUMA_API_KEY: ""
+      # Volitelný slug veřejné status stránky (/status/<slug>) pro heartbeat bar, uptime % a incidenty
+      UPTIME_KUMA_STATUS_PAGE_SLUG: ""
       POLL_INTERVAL_MS: 15000
       UPTIME_KUMA_TIMEOUT_MS: 3000
       CACHE_STALE_AFTER_MS: 120000

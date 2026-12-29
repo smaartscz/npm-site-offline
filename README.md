@@ -4,7 +4,7 @@ Lehká služba v Node.js (bez externích runtime závislostí), která poskytuje
 
 - **Zachovává původní URL i HTTP status kód** (`502`, `503`, `504`) bez vnějšího `302` redirectu.
 - **Dynamicky rozpozná službu** podle příchozího hostname (`$http_host` / `X-Forwarded-Host`).
-- **Čte stav z Uptime Kuma server-side** přes `/metrics` (HTTP Basic Auth s API klíčem) do paměťové cache s krátkým timeoutem — žádné problémy s CORS, interní sítí ani visícím vykreslováním při výpadku samotného Uptime Kuma.
+- **Čte stav z Uptime Kuma server-side** přes `/metrics` (s API klíčem i bez autentizace) do paměťové cache s krátkým timeoutem — a při nastavení `UPTIME_KUMA_STATUS_PAGE_SLUG` zobrazuje i **Uptime Kuma heartbeat bar**, **uptime % za 24 h**, **`Cert Exp.`** a **aktuální incident / údržbu**.
 - **Rozlišuje typ výpadku**: jiná zpráva pro `DOWN` (služba opravdu neběží) a jiná pro `UP` (chyba na proxy/síti), `MAINTENANCE`, `PENDING`, `UNMONITORED` či nedostupný monitoring.
 - **Podporuje obsahovou negociaci**: prohlížečům vrací HTML, API klientům (`Accept: application/json`) strukturovaný JSON.
 

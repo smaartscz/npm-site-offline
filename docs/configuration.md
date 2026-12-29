@@ -16,6 +16,7 @@ Služba načítá `.env` soubor při startu pomocí vestavěného parseru v [src
 | `UPTIME_KUMA_API_KEY` | `""` | řetězec | **Doporučeno.** API klíč z Uptime Kuma (**Nastavení → API klíče**). Posílá se přes HTTP Basic Auth jako `:<UPTIME_KUMA_API_KEY>`. |
 | `UPTIME_KUMA_USERNAME` | `""` | řetězec | Volitelný fallback pro HTTP Basic Auth (použije se jen pokud není nastaven `UPTIME_KUMA_API_KEY`). |
 | `UPTIME_KUMA_PASSWORD` | `""` | řetězec | Heslo k `UPTIME_KUMA_USERNAME`. |
+| `UPTIME_KUMA_STATUS_PAGE_SLUG` | `""` | řetězec (slug) | Volitelný slug veřejné status stránky v Uptime Kuma (např. `default` nebo `/status/default`). Zapne načítání skutečné historie heartbeatů (45 vzorků), uptime % za 24 h a aktuálního incidentu / údržby z `/api/status-page/<slug>` a `/api/status-page/heartbeat/<slug>`. |
 | `POLL_INTERVAL_MS` | `15000` | celé číslo `>= 1000` (ms) | Interval obnovy cache z Uptime Kuma `/metrics`. |
 | `UPTIME_KUMA_TIMEOUT_MS` | `3000` | celé číslo `200`–`60000` (ms) | Maximální doba čekání na odpověď z `/metrics`. Při překročení se pokus přeruší a zůstane předchozí cache. |
 | `CACHE_STALE_AFTER_MS` | `120000` | celé číslo `>= 1000` (ms) | Po jaké době od posledního úspěšného načtení (`lastSuccessAt`) se data označí jako zastaralá (`isStale: true`) a v HTML se zobrazí varovný banner. |

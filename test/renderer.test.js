@@ -90,12 +90,82 @@ test('renderErrorJson returns structured API response with sanitized URL', () =>
     resolved: makeResolved({
       state: 'MAINTENANCE',
       statusPageUrl: 'https://status.domena.cz',
+      incident: {
+        id: '1',
+        style: 'danger',
+        title: 'Kernel panic',
+        content: 'OMV hlásí chybu.',
+        createdDate: '2026-12-07 15:58:02',
+        lastUpdatedDate: '2026-12-11 05:10:43',
+      },
+      maintenances: [{ id: '2', title: 'Update', description: 'Krátký restart', strategy: 'single', active: true }],
+      monitor: {
+        id: '1',
+        name: 'Nextcloud',
+        type: 'http',
+        responseTimeMs: 45,
+        certDaysRemaining: 82,
+        certIsValid: true,
+        uptime24h: 100,
+        heartbeats: [{ status: 'UP', time: '2026-12-29 12:00:00', ping: 45, msg: '' }],
+      },
     }),
   });
 
   assert.equal(payload.error, true);
   assert.equal(payload.statusCode, 503);
   assert.equal(payload.uptimeKuma.state, 'MAINTENANCE');
+  assert.equal(payload.uptimeKuma.incident.title, 'Kernel panic');
+  assert.equal(payload.uptimeKuma.maintenances.length, 1);
+  assert.equal(payload.uptimeKuma.monitor.uptime24h, 100);
+  assert.equal(payload.uptimeKuma.monitor.heartbeatsCount, 1);
   assert.equal(payload.service.statusPageUrl, 'https://status.domena.cz/');
   assert.equal(payload.requestUri, '/api/v1/items');
+});
+
+test('renderErrorHtml renders incident card, maintenance card, heartbeat bar, uptime %, and Cert Exp. with XSS escaping', () => {
+  const html = renderErrorHtml({
+    statusCode: 502,
+    requestUri: '/',
+    resolved: makeResolved({
+      incident: {
+        id: '1',
+        style: 'danger',
+        title: 'Kernel panic <script>alert(1)</script>',
+        content: 'OMV hlásí <b>chybu</b>.',
+        createdDate: '2026-12-07 15:58:02',
+        lastUpdatedDate: '2026-12-11 05:10:43',
+      },
+      maintenances: [
+        { id: '2', title: 'Plánovaný restart', description: 'Aktualizace jádra', active: true },
+      ],
+      monitor: {
+        id: '1',
+        name: 'Home Assistant - VM',
+        type: 'http',
+        responseTimeMs: 28,
+        certDaysRemaining: 82,
+        certIsValid: true,
+        uptime24h: 99.6,
+        heartbeats: [
+          { status: 'UP', time: '2026-12-29 14:00:00', ping: 28, msg: '' },
+          { status: 'DOWN', time: '2026-12-29 14:01:00', ping: null, msg: 'Timeout' },
+        ],
+      },
+    }),
+  });
+
+  assert.match(html, /Aktuální incident/);
+  assert.match(html, /Kernel panic &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.ok(!html.includes('<script>alert(1)</script>'));
+  assert.match(html, /OMV hlásí &lt;b&gt;chybu&lt;\/b&gt;\./);
+  assert.match(html, /Vytvořeno: 2026-12-07 15:58:02/);
+  assert.match(html, /Aktualizováno: 2026-12-11 05:10:43/);
+  assert.match(html, /Aktivní údržba/);
+  assert.match(html, /Plánovaný restart/);
+  assert.match(html, /99\.6%/);
+  assert.match(html, /Cert Exp\.: 82 dní/);
+  assert.match(html, /class="uptime-bar"/);
+  assert.match(html, /data-status="DOWN"/);
+  assert.match(html, /data-status="UP"/);
 });

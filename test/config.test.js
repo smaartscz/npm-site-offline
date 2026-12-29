@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadConfig, loadDotEnv, loadServicesMap } from '../src/config.js';
+import { loadConfig, loadDotEnv, loadServicesMap, parseStatusPageSlug } from '../src/config.js';
 
 test('loadConfig returns sensible defaults and trims trailing slashes', () => {
   const cfg = loadConfig({
@@ -13,6 +13,7 @@ test('loadConfig returns sensible defaults and trims trailing slashes', () => {
   assert.equal(cfg.port, 8080);
   assert.equal(cfg.host, '0.0.0.0');
   assert.equal(cfg.uptimeKumaUrl, 'http://uptime-kuma:3001');
+  assert.equal(cfg.uptimeKumaStatusPageSlug, '');
   assert.equal(cfg.pollIntervalMs, 15000);
   assert.equal(cfg.uptimeKumaTimeoutMs, 3000);
   assert.equal(cfg.cacheStaleAfterMs, 120000);
@@ -134,4 +135,13 @@ test('loadServicesMap handles missing, valid, malformed, and non-object JSON saf
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('parseStatusPageSlug normalizes plain slug, /status/ prefix, and empty values', () => {
+  assert.equal(parseStatusPageSlug('default'), 'default');
+  assert.equal(parseStatusPageSlug('/status/main/'), 'main');
+  assert.equal(parseStatusPageSlug('status/homelab'), 'homelab');
+  assert.equal(parseStatusPageSlug('  '), '');
+  assert.equal(parseStatusPageSlug(undefined), '');
+  assert.equal(loadConfig({ UPTIME_KUMA_STATUS_PAGE_SLUG: '/status/homelab/' }).uptimeKumaStatusPageSlug, 'homelab');
 });

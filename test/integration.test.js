@@ -167,3 +167,103 @@ test('integration: unconfigured or dead Kuma degrades immediately to MONITORING_
     await close(server);
   }
 });
+
+test('integration: loads status page incident, heartbeats, and uptime %, and degrades cleanly on 404', async () => {
+  let statusPageOk = true;
+  const mockKuma = http.createServer((req, res) => {
+    if (req.url === '/metrics') {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end(METRICS);
+      return;
+    }
+    if (!statusPageOk) {
+      res.writeHead(404);
+      res.end('Not Found');
+      return;
+    }
+    if (req.url === '/api/status-page/homelab') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          incident: {
+            id: 7,
+            style: 'danger',
+            title: 'Výpadek NAS',
+            content: 'Probíhá kontrola disku.',
+            pin: 1,
+            createdDate: '2026-12-29 10:00:00',
+            lastUpdatedDate: '2026-12-29 10:30:00',
+          },
+          publicGroupList: [{ id: 1, monitorList: [{ id: 1, name: 'Nextcloud' }] }],
+          maintenanceList: [],
+        })
+      );
+      return;
+    }
+    if (req.url === '/api/status-page/heartbeat/homelab') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          heartbeatList: {
+            1: [
+              { status: 1, time: '2026-12-29 10:00:00', ping: 20, msg: '' },
+              { status: 0, time: '2026-12-29 10:01:00', ping: null, msg: 'Down' },
+            ],
+          },
+          uptimeList: { '1_24': 0.985 },
+        })
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  const kumaUrl = await listen(mockKuma);
+  const config = loadConfig({
+    UPTIME_KUMA_URL: kumaUrl,
+    UPTIME_KUMA_STATUS_PAGE_SLUG: '/status/homelab/',
+    UPTIME_KUMA_TIMEOUT_MS: '500',
+  });
+  const kumaClient = createKumaClient(config, { logger: { debug() {}, info() {}, warn() {}, error() {} } });
+  await kumaClient.refresh();
+
+  const server = createAppServer({
+    config,
+    kumaClient,
+    getServicesMap: () => ({ hosts: {} }),
+  });
+  const baseUrl = await listen(server);
+
+  try {
+    const html = await (
+      await fetch(`${baseUrl}/error/502`, {
+        headers: { 'X-Forwarded-Host': 'nextcloud.domena.cz', Accept: 'text/html' },
+      })
+    ).text();
+    assert.match(html, /Výpadek NAS/);
+    assert.match(html, /Probíhá kontrola disku\./);
+    assert.match(html, /98\.5%/);
+    assert.match(html, /uptime-bar/);
+
+    const json = await (
+      await fetch(`${baseUrl}/error/502`, {
+        headers: { 'X-Forwarded-Host': 'nextcloud.domena.cz', Accept: 'application/json' },
+      })
+    ).json();
+    assert.equal(json.uptimeKuma.incident.title, 'Výpadek NAS');
+    assert.equal(json.uptimeKuma.monitor.uptime24h, 98.5);
+    assert.equal(json.uptimeKuma.monitor.heartbeatsCount, 2);
+
+    // Status page returns 404 -> /metrics refresh must still succeed cleanly
+    statusPageOk = false;
+    await kumaClient.refresh();
+    const health = await (await fetch(`${baseUrl}/healthz`)).json();
+    assert.equal(health.monitoring.available, true);
+    assert.equal(health.monitoring.monitorsCount, 2);
+  } finally {
+    kumaClient.stop();
+    await close(server);
+    await close(mockKuma);
+  }
+});

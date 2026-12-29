@@ -33,12 +33,12 @@ try {
 
   const checks = [
     ['/', 200, /Lokální demo/, false],
-    ['/nextcloud', 502, /Nextcloud je momentálně nedostupná/, true],
-    ['/grafana', 504, /Běží, chyba na proxy \(UP\)/, true],
+    ['/nextcloud', 502, /Nextcloud je momentálně nedostupná[\s\S]*Kernel panic[\s\S]*uptime-bar[\s\S]*91\.2%/, true],
+    ['/grafana', 504, /Běží, chyba na proxy \(UP\)[\s\S]*100%/, true],
     ['/plex', 503, /Plex Media Server je v plánované údržbě/, true],
     ['/wiki', 502, /Ověřuje se \(PENDING\)/, true],
     ['/neznama', 502, /Home Assistant dočasně neodpovídá/, true],
-    ['/json', 502, /"statusCode": 502/, true],
+    ['/json', 502, /"statusCode": 502[\s\S]*"title": "Kernel panic"/, true],
   ];
 
   for (const [reqPath, expectedStatus, pattern, requireNoStore] of checks) {
