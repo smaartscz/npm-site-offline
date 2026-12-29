@@ -13,5 +13,8 @@
     "test:smoke": "node scripts/smoke-demo.js",
     "demo": "node scripts/demo-local.js"
   },
-  "private": true
+  "private": true,
+  "dependencies": {
+    "socket.io-client": "^4.8.4"
+  }
 }

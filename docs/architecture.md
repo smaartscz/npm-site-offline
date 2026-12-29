@@ -4,14 +4,16 @@ Tento dokument popisuje vnitřní strukturu služby `npm-site-offline`, její ko
 
 ## Přehled komponent
 
-Projekt je navržen jako bez-závislostní Node.js (ESM, Node >= 20) služba běžící v jednom lehkém kontejneru vedle NPM a Uptime Kuma.
+Projekt je navržen jako lehká Node.js (ESM, Node >= 20) služba s jedinou runtime závislostí (`socket.io-client` pro volitelnou automatickou správu incidentů v Uptime Kuma) běžící v jednom kontejneru vedle NPM a Uptime Kuma.
 
 | Soubor | Zodpovědnost |
 | --- | --- |
-| [src/index.js](../src/index.js) | Vstupní bod aplikace. Načte `.env`, inicializuje logger, načte `services.json`, spustí periodickou kontrolu změn mapování (každých 30 s + `SIGHUP`), nastartuje `kumaClient`, HTTP server a ošetří graceful shutdown (`SIGINT` / `SIGTERM`). |
+| [src/index.js](../src/index.js) | Vstupní bod aplikace. Načte `.env`, inicializuje logger, načte `services.json`, spustí periodickou kontrolu změn mapování (každých 30 s + `SIGHUP`), inicializuje `kumaSocketClient` a `autoIncidentManager` (pokud je zapnuto), nastartuje `kumaClient`, HTTP server a ošetří graceful shutdown (`SIGINT` / `SIGTERM`). |
 | [src/config.js](../src/config.js) | Vestavěný parser souboru `.env` (nepřepisuje již nastavené proměnné prostředí), validace a typování konfiguračních hodnot (`loadConfig`), jednoduchý logger (`createLogger`) a odolné načítání `services.json` (`loadServicesMap`). |
 | [src/metrics-parser.js](../src/metrics-parser.js) | Parser textového Prometheus formátu z endpointu `/metrics` Uptime Kuma. Zpracovává escapované znaky v labellách, filtruje zástupné hodnoty (`"null"`, `"http://"`, `"https://"`, `""`), slučuje metriky podle `monitor_id` (nebo složeného klíče) a normalizuje `urlHostname` a `hostname`. |
-| [src/kuma-client.js](../src/kuma-client.js) | Periodický background poller s HTTP Basic Auth (`:<API_KEY>` nebo `username:password`), zámkem `inFlight` proti překrývajícím se dotazům a timeoutem přes `AbortSignal.timeout`. Uchovává atomicky aktualizovanou in-memory cache; požadavky na chybovou stránku z ní čtou synchronně v čase O(1). |
+| [src/kuma-client.js](../src/kuma-client.js) | Periodický background poller s HTTP Basic Auth (`:<API_KEY>` nebo `username:password`), zámkem `inFlight` proti překrývajícím se dotazům a timeoutem přes `AbortSignal.timeout`. Uchovává atomicky aktualizovanou in-memory cache; podporuje čtení incidentů ve formátu Uptime Kuma v1 (`incident`) i v2 (`incidents`) a předává načtené monitory callbacku `onMetricsSuccess`. |
+| [src/kuma-socket.js](../src/kuma-socket.js) | Krátkodobý Socket.IO v4 klient (`transports: ["websocket"]`, `reconnection: false`, `forceNew: true`) pro zápis incidentů do Uptime Kuma. Podporuje `autoLogin`/`session`, `loginByToken`, `login` a fallback timeout, `postIncident` (vytvoření i update podle `id`) a cílené odepnutí přes `editIncident(..., { pin: false })` (s explicitně volitelným fallbackem `unpinIncident`). |
+| [src/auto-incident.js](../src/auto-incident.js) | Stavový automat pro automatické incidenty: sleduje dobu výpadku (`downSinceMap`), aplikuje debounce pro pád (`delayMs`) i zotavení (`resolveDelayMs`), filtruje `include`/`exclude`, serializuje vyhodnocení přes async frontu a synchronizuje stav nezávisle do lokální i volitelné externí instance Uptime Kuma. |
 | [src/matcher.js](../src/matcher.js) | Normalizace příchozího hostname (`normalizeHost`), vyhledání ručního mapování včetně nejdelšího wildcard suffixu (`findManualMapping`), párování na monitor Uptime Kuma (`resolveServiceStatus`) a čitelný fallback název (`humanizeHostname`). |
 | [src/renderer.js](../src/renderer.js) | Vykreslení plně offline dark-mode HTML stránky (`renderErrorHtml`) podle pravidel WCAG a bez externích CDN, nebo strukturovaného JSONu (`renderErrorJson`). Escapuje veškerý dynamický obsah (`escapeHtml`) a ověřuje schémata URL (`sanitizeHttpUrl`). |
 | [src/server.js](../src/server.js) | HTTP server postavený na `node:http`. Zpřístupňuje `/error/:code`, `/api/status`, `/healthz` a volitelný `/preview/:code`. Provádí content negotiation (HTML vs JSON) a nastavuje anti-cache / noindex hlavičky. |
@@ -119,6 +121,16 @@ Modul [src/metrics-parser.js](../src/metrics-parser.js) čte z `/metrics` pouze 
 - `monitor_response_time` (zaokrouhleno na celá ms; záporné hodnoty jako `-1` jsou ignorovány jako `null`)
 - `monitor_cert_days_remaining` (celé dny pomocí `Math.floor`; při hodnotě `<= 14` HTML zobrazí varování „brzy vyprší“, při `< 0` „Expirováno“)
 - `monitor_cert_is_valid` (`1` → `true`, ostatní → `false`)
+
+## Automatické incidenty (Socket.IO stavový automat)
+
+Pokud je nastaveno `AUTO_INCIDENT_ENABLED=true` spolu s `UPTIME_KUMA_STATUS_PAGE_SLUG`, služba po každém úspěšném načtení `/metrics` předá seznam monitorů do [src/auto-incident.js](../src/auto-incident.js):
+
+1. **Sledování doby výpadku (`downSinceMap`):** `DOWN` zaznamená čas prvního pádu; `UP` a `MAINTENANCE` záznam odstraní; `PENDING` stav nemění (neruší běžící odpočet již spadlého monitoru).
+2. **Debounce před vytvořením (`AUTO_INCIDENT_DELAY_MS`):** výchozích 5 minut chrání před spamem při krátkých výpadcích.
+3. **Jeden incident na vlnu výpadků:** první kvalifikovaný výpadek zavolá `postIncident` bez `id` a uloží vrácené ID pro každý cíl zvlášť (`local`, volitelný `external`). Změna postižených monitorů upraví stejný incident na místě předáním uloženého `id`.
+4. **Cílené vyřešení (`AUTO_INCIDENT_RESOLVE_DELAY_MS`):** po návratu všech dotčených monitorů a uplynutí prodlevy (výchozí 1 minuta) zavolá `editIncident(..., { pin: false })` s textem `Vyřešeno:`. Fallback na `unpinIncident` je ve výchozím nastavení zakázán, aby neodepínal ruční incidenty správce.
+5. **Serializace a izolace chyb:** každé volání `evaluate()` běží sekvenčně v async frontě; chyby při zápisu na jednu instanci Uptime Kuma neblokují druhou a chybějící cíl se automaticky zkusí znovu při dalším pollu.
 
 ## Bezpečnost a provozní odolnost
 

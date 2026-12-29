@@ -16,7 +16,23 @@ Služba načítá `.env` soubor při startu pomocí vestavěného parseru v [src
 | `UPTIME_KUMA_API_KEY` | `""` | řetězec | **Doporučeno.** API klíč z Uptime Kuma (**Nastavení → API klíče**). Posílá se přes HTTP Basic Auth jako `:<UPTIME_KUMA_API_KEY>`. |
 | `UPTIME_KUMA_USERNAME` | `""` | řetězec | Volitelný fallback pro HTTP Basic Auth (použije se jen pokud není nastaven `UPTIME_KUMA_API_KEY`). |
 | `UPTIME_KUMA_PASSWORD` | `""` | řetězec | Heslo k `UPTIME_KUMA_USERNAME`. |
+| `UPTIME_KUMA_TOKEN` | `""` | řetězec | Volitelný JWT token pro Socket.IO přihlášení (`loginByToken`) při automatické správě incidentů. |
 | `UPTIME_KUMA_STATUS_PAGE_SLUG` | `""` | řetězec (slug) | Volitelný slug veřejné status stránky v Uptime Kuma (např. `default` nebo `/status/default`). Zapne načítání skutečné historie heartbeatů (45 vzorků), uptime % za 24 h a aktuálního incidentu / údržby z `/api/status-page/<slug>` a `/api/status-page/heartbeat/<slug>`. |
+| `AUTO_INCIDENT_ENABLED` | `false` | boolean (`true`/`false`/`1`/`0`) | Zapne automatické vytváření, aktualizaci a odepínání incidentů v Uptime Kuma přes Socket.IO. Vyžaduje `UPTIME_KUMA_STATUS_PAGE_SLUG`. |
+| `AUTO_INCIDENT_DELAY_MS` | `300000` | celé číslo `>= 5000` (ms) | Jak dlouho musí být monitor nepřetržitě ve stavu `DOWN` (příp. přejít přes `PENDING`), než se vytvoří nebo rozšíří incident. Výchozí `300000` = 5 minut. |
+| `AUTO_INCIDENT_RESOLVE_DELAY_MS` | `60000` | celé číslo `>= 0` (ms) | Jak dlouho po návratu všech dotčených monitorů do `UP`/`MAINTENANCE` služba počká před vyřešením a odepnutím incidentu. Výchozí `60000` = 1 minuta. |
+| `AUTO_INCIDENT_STYLE` | `danger` | `danger` \| `warning` \| `info` \| `primary` \| `light` \| `dark` | Vizuální styl automaticky vytvářených incidentů. Neplatná hodnota spadne na `danger`. |
+| `AUTO_INCIDENT_TITLE_PREFIX` | `""` | řetězec | Volitelný prefix titulku incidentu (např. `[Auto]`). |
+| `AUTO_INCIDENT_INCLUDE_MONITORS` | `""` | CSV seznam | Volitelný whitelist monitorů (ID nebo přesný název bez ohledu na velikost písmen). Prázdná hodnota sleduje všechny monitory. |
+| `AUTO_INCIDENT_EXCLUDE_MONITORS` | `""` | CSV seznam | Volitelný blacklist monitorů (ID nebo přesný název bez ohledu na velikost písmen), např. pro ignorování testovacích monitorů. |
+| `AUTO_INCIDENT_ALLOW_UNPIN_ALL_FALLBACK` | `false` | boolean (`true`/`false`/`1`/`0`) | **Pozor:** Povoluje fallback na `unpinIncident`, pokud `editIncident` není podporováno (staré UK v1). `unpinIncident` odepne **všechny** připnuté incidenty na stránce včetně ručních — nech `false`, pokud nepoužíváš staré UK v1. |
+| `EXTERNAL_UPTIME_KUMA_URL` | `""` | URL | Volitelná adresa druhé (externí) instance Uptime Kuma pro synchronizaci stejného incidentu. |
+| `EXTERNAL_UPTIME_KUMA_STATUS_PAGE_SLUG` | *(hodnota `UPTIME_KUMA_STATUS_PAGE_SLUG`)* | řetězec (slug) | Slug status stránky na externí instanci Uptime Kuma. Když je prázdný a je nastaven `EXTERNAL_UPTIME_KUMA_URL`, použije se `UPTIME_KUMA_STATUS_PAGE_SLUG`. |
+| `EXTERNAL_UPTIME_KUMA_API_KEY` | `""` | řetězec | Volitelný API klíč pro externí Uptime Kuma (posílá se v `Authorization: Basic base64(":" + apiKey)` při Socket.IO handshake). |
+| `EXTERNAL_UPTIME_KUMA_USERNAME` | `""` | řetězec | Uživatelské jméno pro externí Uptime Kuma (`login`). |
+| `EXTERNAL_UPTIME_KUMA_PASSWORD` | `""` | řetězec | Heslo k `EXTERNAL_UPTIME_KUMA_USERNAME`. |
+| `EXTERNAL_UPTIME_KUMA_TOKEN` | `""` | řetězec | JWT token pro externí Uptime Kuma (`loginByToken`). |
+| `EXTERNAL_UPTIME_KUMA_TIMEOUT_MS` | `8000` | celé číslo `1000`–`60000` (ms) | Timeout Socket.IO operací pro externí instanci Uptime Kuma. |
 | `POLL_INTERVAL_MS` | `15000` | celé číslo `>= 1000` (ms) | Interval obnovy cache z Uptime Kuma `/metrics`. |
 | `UPTIME_KUMA_TIMEOUT_MS` | `3000` | celé číslo `200`–`60000` (ms) | Maximální doba čekání na odpověď z `/metrics`. Při překročení se pokus přeruší a zůstane předchozí cache. |
 | `CACHE_STALE_AFTER_MS` | `120000` | celé číslo `>= 1000` (ms) | Po jaké době od posledního úspěšného načtení (`lastSuccessAt`) se data označí jako zastaralá (`isStale: true`) a v HTML se zobrazí varovný banner. |

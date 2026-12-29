@@ -15,8 +15,10 @@ Testovací sada v [test/](../test/) pokrývá:
 - [metrics-parser.test.js](../test/metrics-parser.test.js) — parsování Prometheus metrik, escapované znaky, zástupné `"null"` hodnoty, zápornou odezvu, TLS certifikát i monitory bez `monitor_id`.
 - [matcher.test.js](../test/matcher.test.js) — normalizaci hostname (port, IPv6, uppercase, nebezpečné znaky), `humanizeHostname`, wildcard priority, ruční i automatické párování a rozlišení `UNMONITORED` vs `MONITORING_UNAVAILABLE`.
 - [renderer.test.js](../test/renderer.test.js) — HTML šablonu, XSS escapování, sanitizaci `statusPageUrl`, dark-mode a přístupnostní značky i JSON výstup.
-- [integration.test.js](../test/integration.test.js) — reálný mock Uptime Kuma + skutečný HTTP server včetně `X-Preserve-Status: 1`, JSON negociace, timeoutu a zachování cache při výpadku Uptime Kuma.
-- [config.test.js](../test/config.test.js) — `loadConfig` (výchozí hodnoty, meze, booleany, `LOG_LEVEL`), `loadDotEnv` a bezpečné načítání `loadServicesMap`.
+- [integration.test.js](../test/integration.test.js) — reálný mock Uptime Kuma + skutečný HTTP server včetně `X-Preserve-Status: 1`, JSON negociace, timeoutu, zachování cache při výpadku Uptime Kuma a napojení `autoIncidentManager` na `/healthz`.
+- [auto-incident.test.js](../test/auto-incident.test.js) — stavový automat automatických incidentů (`delayMs`, `PENDING`/`MAINTENANCE`/`UP`, aktualizace in-place, `resolveDelayMs`, `include`/`exclude`, více cílů s oddělenými ID a retry, serializace souběžných `evaluate`).
+- [kuma-socket.test.js](../test/kuma-socket.test.js) — Socket.IO klient (`websocket` transport, `extraHeaders` pro API klíč, `autoLogin`/`session`/`loginRequired`/`loginByToken`/`login`, fallback timeout, disconnect handling, `postIncident` validace a ochrana proti `unpinIncident` bez explicitního povolení).
+- [config.test.js](../test/config.test.js) — `loadConfig` (výchozí hodnoty, meze, booleany, `LOG_LEVEL`, `AUTO_INCIDENT_*`, `EXTERNAL_UPTIME_KUMA_*`, `UPTIME_KUMA_TOKEN`), `loadDotEnv`, `parseCsvList` a bezpečné načítání `loadServicesMap`.
 - [docs-and-configs.test.js](../test/docs-and-configs.test.js) — validaci `config/services.example.json`, všech relativních Markdown odkazů a syntaxe Mermaid bloků v `README.md` a `docs/*.md`.
 
 ### Automatický smoke test dema

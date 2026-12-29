@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { createAutoIncidentManager } from '../src/auto-incident.js';
 import { loadConfig } from '../src/config.js';
 import { createKumaClient } from '../src/kuma-client.js';
 import { createAppServer } from '../src/server.js';
@@ -352,6 +353,66 @@ test('integration: parses Uptime Kuma v2 incidents array and filters out unpinne
     ).json();
     assert.equal(json.uptimeKuma.incident.title, 'Testovací incident');
     assert.equal(json.uptimeKuma.incidents.length, 1);
+  } finally {
+    kumaClient.stop();
+    await close(server);
+    await close(mockKuma);
+  }
+});
+
+test('integration: wires onMetricsSuccess to autoIncidentManager and exposes autoIncident in /healthz', async () => {
+  const mockKuma = http.createServer((req, res) => {
+    if (req.url === '/metrics') {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end(METRICS);
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  const kumaUrl = await listen(mockKuma);
+  const config = loadConfig({
+    UPTIME_KUMA_URL: kumaUrl,
+    UPTIME_KUMA_STATUS_PAGE_SLUG: 'general',
+    AUTO_INCIDENT_ENABLED: 'true',
+    AUTO_INCIDENT_DELAY_MS: '300000',
+  });
+  const fakeSocketClient = {
+    async postIncident() {
+      return { id: 55 };
+    },
+    async resolveIncident() {
+      return { method: 'editIncident', incident: null };
+    },
+  };
+  const autoIncidentManager = createAutoIncidentManager(config, {
+    socketClient: fakeSocketClient,
+    logger: { debug() {}, info() {}, warn() {}, error() {} },
+  });
+  const kumaClient = createKumaClient(config, {
+    logger: { debug() {}, info() {}, warn() {}, error() {} },
+    onMetricsSuccess: (monitors, nowMs) => autoIncidentManager.evaluate(monitors, nowMs),
+  });
+  await kumaClient.refresh();
+
+  const server = createAppServer({
+    config,
+    kumaClient,
+    autoIncidentManager,
+    getServicesMap: () => ({ hosts: {} }),
+  });
+  const baseUrl = await listen(server);
+
+  try {
+    const health = await (await fetch(`${baseUrl}/healthz`)).json();
+    assert.equal(health.autoIncident.enabled, true);
+    assert.equal(health.autoIncident.active, false);
+    assert.equal(health.autoIncident.downCount, 1);
+    assert.equal(health.autoIncident.qualifiedCount, 0);
+    assert.deepEqual(health.autoIncident.targets, [
+      { name: 'local', slug: 'general', incidentId: null },
+    ]);
   } finally {
     kumaClient.stop();
     await close(server);

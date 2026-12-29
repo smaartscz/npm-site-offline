@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadConfig, loadDotEnv, loadServicesMap, parseStatusPageSlug } from '../src/config.js';
+import { loadConfig, loadDotEnv, loadServicesMap, parseCsvList, parseStatusPageSlug } from '../src/config.js';
 
 test('loadConfig returns sensible defaults and trims trailing slashes', () => {
   const cfg = loadConfig({
@@ -144,4 +144,52 @@ test('parseStatusPageSlug normalizes plain slug, /status/ prefix, and empty valu
   assert.equal(parseStatusPageSlug('  '), '');
   assert.equal(parseStatusPageSlug(undefined), '');
   assert.equal(loadConfig({ UPTIME_KUMA_STATUS_PAGE_SLUG: '/status/homelab/' }).uptimeKumaStatusPageSlug, 'homelab');
+});
+
+test('loadConfig parses AUTO_INCIDENT_*, UPTIME_KUMA_TOKEN, and EXTERNAL_UPTIME_KUMA_* options', () => {
+  const defaults = loadConfig({});
+  assert.equal(defaults.autoIncidentEnabled, false);
+  assert.equal(defaults.autoIncidentDelayMs, 300000);
+  assert.equal(defaults.autoIncidentResolveDelayMs, 60000);
+  assert.equal(defaults.autoIncidentStyle, 'danger');
+  assert.equal(defaults.autoIncidentAllowUnpinAllFallback, false);
+  assert.equal(defaults.uptimeKumaToken, '');
+  assert.equal(defaults.externalUptimeKumaApiKey, '');
+  assert.equal(defaults.externalUptimeKumaStatusPageSlug, '');
+
+  for (const style of ['danger', 'warning', 'info', 'primary', 'light', 'dark']) {
+    assert.equal(loadConfig({ AUTO_INCIDENT_STYLE: style.toUpperCase() }).autoIncidentStyle, style);
+  }
+  assert.equal(loadConfig({ AUTO_INCIDENT_STYLE: 'unknown' }).autoIncidentStyle, 'danger');
+
+  assert.deepEqual(parseCsvList(' 1, Nextcloud , , grafana '), ['1', 'Nextcloud', 'grafana']);
+
+  const custom = loadConfig({
+    UPTIME_KUMA_STATUS_PAGE_SLUG: 'general',
+    UPTIME_KUMA_TOKEN: ' local-jwt ',
+    AUTO_INCIDENT_ENABLED: 'true',
+    AUTO_INCIDENT_DELAY_MS: '60000',
+    AUTO_INCIDENT_RESOLVE_DELAY_MS: '0',
+    AUTO_INCIDENT_TITLE_PREFIX: '[Auto]',
+    AUTO_INCIDENT_INCLUDE_MONITORS: '1,2',
+    AUTO_INCIDENT_EXCLUDE_MONITORS: 'Test',
+    AUTO_INCIDENT_ALLOW_UNPIN_ALL_FALLBACK: 'true',
+    EXTERNAL_UPTIME_KUMA_URL: 'https://status.example.com///',
+    EXTERNAL_UPTIME_KUMA_API_KEY: ' ext-api-key ',
+    EXTERNAL_UPTIME_KUMA_TOKEN: ' ext-jwt ',
+    EXTERNAL_UPTIME_KUMA_TIMEOUT_MS: '12000',
+  });
+  assert.equal(custom.uptimeKumaToken, 'local-jwt');
+  assert.equal(custom.autoIncidentEnabled, true);
+  assert.equal(custom.autoIncidentDelayMs, 60000);
+  assert.equal(custom.autoIncidentResolveDelayMs, 0);
+  assert.equal(custom.autoIncidentTitlePrefix, '[Auto]');
+  assert.deepEqual(custom.autoIncidentIncludeMonitors, ['1', '2']);
+  assert.deepEqual(custom.autoIncidentExcludeMonitors, ['Test']);
+  assert.equal(custom.autoIncidentAllowUnpinAllFallback, true);
+  assert.equal(custom.externalUptimeKumaUrl, 'https://status.example.com');
+  assert.equal(custom.externalUptimeKumaStatusPageSlug, 'general');
+  assert.equal(custom.externalUptimeKumaApiKey, 'ext-api-key');
+  assert.equal(custom.externalUptimeKumaToken, 'ext-jwt');
+  assert.equal(custom.externalUptimeKumaTimeoutMs, 12000);
 });

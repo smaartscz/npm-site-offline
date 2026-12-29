@@ -91,6 +91,16 @@ export function parseStatusPageSlug(value) {
   return slug.replace(/^\/+|\/+$/g, '');
 }
 
+export function parseCsvList(value) {
+  if (value === undefined || value === null) return [];
+  return String(value)
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+const VALID_INCIDENT_STYLES = new Set(['danger', 'warning', 'info', 'primary', 'light', 'dark']);
+
 export function createLogger(level = 'info') {
   const threshold = LOG_LEVELS[String(level).toLowerCase()] ?? LOG_LEVELS.info;
 
@@ -111,6 +121,10 @@ export function createLogger(level = 'info') {
 
 export function loadConfig(env = process.env) {
   const logLevel = String(env.LOG_LEVEL || 'info').trim().toLowerCase();
+  const rawIncidentStyle = String(env.AUTO_INCIDENT_STYLE || 'danger').trim().toLowerCase();
+  const uptimeKumaStatusPageSlug = parseStatusPageSlug(env.UPTIME_KUMA_STATUS_PAGE_SLUG);
+  const externalUptimeKumaUrl = String(env.EXTERNAL_UPTIME_KUMA_URL || '').trim().replace(/\/+$/, '');
+  const rawExternalSlug = parseStatusPageSlug(env.EXTERNAL_UPTIME_KUMA_STATUS_PAGE_SLUG);
 
   return {
     port: parseInteger(env.PORT, 8080, { min: 1, max: 65535 }),
@@ -119,7 +133,23 @@ export function loadConfig(env = process.env) {
     uptimeKumaApiKey: String(env.UPTIME_KUMA_API_KEY || '').trim(),
     uptimeKumaUsername: String(env.UPTIME_KUMA_USERNAME || '').trim(),
     uptimeKumaPassword: String(env.UPTIME_KUMA_PASSWORD || ''),
-    uptimeKumaStatusPageSlug: parseStatusPageSlug(env.UPTIME_KUMA_STATUS_PAGE_SLUG),
+    uptimeKumaToken: String(env.UPTIME_KUMA_TOKEN || '').trim(),
+    uptimeKumaStatusPageSlug,
+    autoIncidentEnabled: parseBoolean(env.AUTO_INCIDENT_ENABLED, false),
+    autoIncidentDelayMs: parseInteger(env.AUTO_INCIDENT_DELAY_MS, 300000, { min: 5000 }),
+    autoIncidentResolveDelayMs: parseInteger(env.AUTO_INCIDENT_RESOLVE_DELAY_MS, 60000, { min: 0 }),
+    autoIncidentStyle: VALID_INCIDENT_STYLES.has(rawIncidentStyle) ? rawIncidentStyle : 'danger',
+    autoIncidentTitlePrefix: String(env.AUTO_INCIDENT_TITLE_PREFIX || '').trim(),
+    autoIncidentIncludeMonitors: parseCsvList(env.AUTO_INCIDENT_INCLUDE_MONITORS),
+    autoIncidentExcludeMonitors: parseCsvList(env.AUTO_INCIDENT_EXCLUDE_MONITORS),
+    autoIncidentAllowUnpinAllFallback: parseBoolean(env.AUTO_INCIDENT_ALLOW_UNPIN_ALL_FALLBACK, false),
+    externalUptimeKumaUrl,
+    externalUptimeKumaStatusPageSlug: rawExternalSlug || (externalUptimeKumaUrl ? uptimeKumaStatusPageSlug : ''),
+    externalUptimeKumaApiKey: String(env.EXTERNAL_UPTIME_KUMA_API_KEY || '').trim(),
+    externalUptimeKumaUsername: String(env.EXTERNAL_UPTIME_KUMA_USERNAME || '').trim(),
+    externalUptimeKumaPassword: String(env.EXTERNAL_UPTIME_KUMA_PASSWORD || ''),
+    externalUptimeKumaToken: String(env.EXTERNAL_UPTIME_KUMA_TOKEN || '').trim(),
+    externalUptimeKumaTimeoutMs: parseInteger(env.EXTERNAL_UPTIME_KUMA_TIMEOUT_MS, 8000, { min: 1000, max: 60000 }),
     pollIntervalMs: parseInteger(env.POLL_INTERVAL_MS, 15000, { min: 1000 }),
     uptimeKumaTimeoutMs: parseInteger(env.UPTIME_KUMA_TIMEOUT_MS, 3000, { min: 200, max: 60000 }),
     cacheStaleAfterMs: parseInteger(env.CACHE_STALE_AFTER_MS, 120000, { min: 1000 }),

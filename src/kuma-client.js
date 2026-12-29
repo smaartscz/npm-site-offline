@@ -138,7 +138,7 @@ function parseHeartbeatPayload(payload) {
  * when `UPTIME_KUMA_STATUS_PAGE_SLUG` is configured) and keeps an in-memory cache.
  * Requests to the error page read synchronously from the snapshot and never block on Kuma.
  */
-export function createKumaClient(config, { fetchImpl = fetch, logger = console } = {}) {
+export function createKumaClient(config, { fetchImpl = fetch, logger = console, onMetricsSuccess = null } = {}) {
   const baseUrl = config.uptimeKumaUrl ? config.uptimeKumaUrl.replace(/\/+$/, '') : '';
   const configured = Boolean(baseUrl);
   const metricsUrl = configured ? `${baseUrl}/metrics` : null;
@@ -304,6 +304,13 @@ export function createKumaClient(config, { fetchImpl = fetch, logger = console }
         recordFallbackHeartbeats(monitors, nowMs);
 
         logger.debug?.(`Uptime Kuma cache obnovena: ${monitors.length} monitorů.`);
+        if (typeof onMetricsSuccess === 'function') {
+          try {
+            await onMetricsSuccess(monitors, nowMs);
+          } catch (cbErr) {
+            logger.warn?.(`Chyba v onMetricsSuccess callbacku: ${cbErr?.message || cbErr}`);
+          }
+        }
       } catch (err) {
         state.consecutiveFailures += 1;
         const message = err?.name === 'TimeoutError'
