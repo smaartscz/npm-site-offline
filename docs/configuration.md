@@ -8,6 +8,8 @@ Služba načítá `.env` soubor při startu pomocí vestavěného parseru v [src
 
 | Proměnná | Výchozí hodnota | Rozsah / typ | Popis a doporučení |
 | --- | --- | --- | --- |
+| `IMAGE_NAME` | `smaartscz/npm-error-page` | řetězec *(Docker Compose)* | Název lokálně sestavovaného Docker image v `docker-compose.yml`. Nečte ji samotná Node.js aplikace. |
+| `IMAGE_TAG` | `latest` | řetězec *(Docker Compose)* | Tag lokálně sestavovaného Docker image v `docker-compose.yml`. |
 | `PORT` | `8080` | celé číslo `1`–`65535` | TCP port, na kterém naslouchá HTTP server uvnitř kontejneru. |
 | `HOST` | `0.0.0.0` | řetězec | Síťové rozhraní pro naslouchání. Pro lokální běh lze použít `127.0.0.1`. |
 | `UPTIME_KUMA_URL` | `""` *(v `.env.example`: `http://uptime-kuma:3001`)* | URL | Základní adresa Uptime Kuma bez koncového lomítka (k adrese se automaticky přidá `/metrics`). Když je prázdná, služba běží bez monitoringu ve stavu `MONITORING_UNAVAILABLE`. |

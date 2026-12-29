@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+.env.example
+node_modules
+test
+scripts
+docs
+nginx
+README.md
+*.log
+config/services.json
+.DS_Store
+Thumbs.db

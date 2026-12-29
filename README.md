@@ -107,7 +107,7 @@ Změny v `services.json` se načítají automaticky každých 30 sekund (nebo ok
    ```
    Pokud se síť jmenuje jinak než `npm_default`, uprav ji v `docker-compose.yml`.
 2. Pokud používáš `config/services.json`, odkomentuj jeho bind mount v `docker-compose.yml`.
-3. Spusť kontejner:
+3. Spusť kontejner (image se lokálně sestaví pod názvem `smaartscz/npm-error-page:latest`, měnitelné přes `IMAGE_NAME` a `IMAGE_TAG` v `.env`):
    ```bash
    docker compose up -d --build
    docker compose ps
