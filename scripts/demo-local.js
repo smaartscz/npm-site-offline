@@ -27,6 +27,62 @@ monitor_cert_is_valid{monitor_id="1",monitor_name="Nextcloud",monitor_type="http
 monitor_cert_is_valid{monitor_id="2",monitor_name="Grafana",monitor_type="http",monitor_url="https://grafana.domena.cz/login",monitor_hostname="null",monitor_port="null"} 1
 `;
 
+function makeDemoHeartbeats(statuses, basePing = 35) {
+  const now = Date.now();
+  return statuses.map((status, idx) => {
+    const t = new Date(now - (statuses.length - 1 - idx) * 60000);
+    const ts = t.toISOString().replace('T', ' ').slice(0, 23);
+    return {
+      status,
+      time: ts,
+      ping: status === 1 ? basePing + (idx % 7) * 3 : status === 2 ? 420 : null,
+      msg: status === 0 ? 'Connection refused' : status === 3 ? 'Maintenance' : '',
+    };
+  });
+}
+
+const DEMO_STATUS_PAGE = {
+  config: { slug: 'default', title: 'Homelab Status' },
+  incident: {
+    id: 1,
+    style: 'danger',
+    title: 'Kernel panic',
+    content: 'OMV hlásí po updatu kernel panic. Probíhá obnova z předchozího jádra.',
+    pin: 1,
+    active: 1,
+    createdDate: '2026-12-29 14:12:00',
+    lastUpdatedDate: '2026-12-29 15:05:43',
+  },
+  publicGroupList: [
+    {
+      id: 1,
+      name: 'Služby',
+      monitorList: [
+        { id: 1, name: 'Nextcloud' },
+        { id: 2, name: 'Grafana' },
+        { id: 3, name: 'Plex (TCP 32400)' },
+        { id: 4, name: 'Wiki' },
+      ],
+    },
+  ],
+  maintenanceList: [],
+};
+
+const DEMO_HEARTBEATS = {
+  heartbeatList: {
+    1: makeDemoHeartbeats([...Array(40).fill(1), 2, 0, 0, 0, 0], 48),
+    2: makeDemoHeartbeats(Array(45).fill(1), 32),
+    3: makeDemoHeartbeats([...Array(41).fill(1), 3, 3, 3, 3], 12),
+    4: makeDemoHeartbeats([...Array(43).fill(1), 2, 2], 65),
+  },
+  uptimeList: {
+    '1_24': 0.912,
+    '2_24': 1.0,
+    '3_24': 0.996,
+    '4_24': 0.978,
+  },
+};
+
 const DEMO_SERVICES_MAP = {
   hosts: {
     'plex.domena.cz': {
@@ -55,8 +111,18 @@ function listenAsync(server, port, host = '127.0.0.1') {
 async function main() {
   const logger = createLogger('info');
 
-  // 1. Mock Uptime Kuma /metrics server
+  // 1. Mock Uptime Kuma /metrics + public Status Page API server
   const mockKuma = http.createServer((req, res) => {
+    if (req.url === '/api/status-page/default') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(DEMO_STATUS_PAGE));
+      return;
+    }
+    if (req.url === '/api/status-page/heartbeat/default') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(DEMO_HEARTBEATS));
+      return;
+    }
     if (req.url !== '/metrics') {
       res.writeHead(404);
       res.end('Not Found');
@@ -80,6 +146,7 @@ async function main() {
     HOST: '127.0.0.1',
     UPTIME_KUMA_URL: kumaUrl,
     UPTIME_KUMA_API_KEY: DEMO_API_KEY,
+    UPTIME_KUMA_STATUS_PAGE_SLUG: 'default',
     POLL_INTERVAL_MS: '15000',
     UPTIME_KUMA_TIMEOUT_MS: '2000',
     AUTO_RELOAD_SECONDS: '30',

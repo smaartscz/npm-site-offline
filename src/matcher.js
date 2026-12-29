@@ -228,6 +228,32 @@ export function resolveServiceStatus({ host, servicesMap, kumaSnapshot, defaultS
     state = 'UNMONITORED';
   }
 
+  let heartbeats = [];
+  let uptime24h = null;
+  if (monitor) {
+    const statusPageId =
+      monitor.id ||
+      kumaSnapshot?.statusPageMonitorIdByName?.get?.(monitor.name?.toLowerCase?.() || '') ||
+      null;
+    const spHeartbeats = statusPageId ? kumaSnapshot?.heartbeatsByMonitorId?.get?.(statusPageId) : null;
+    const fallbackKey = monitor.id || (monitor.name ? monitor.name.toLowerCase() : null);
+    const fbHeartbeats = fallbackKey ? kumaSnapshot?.fallbackHeartbeatsByKey?.get?.(fallbackKey) : null;
+
+    if (Array.isArray(spHeartbeats) && spHeartbeats.length > 0) {
+      heartbeats = spHeartbeats;
+    } else if (Array.isArray(fbHeartbeats) && fbHeartbeats.length > 0) {
+      heartbeats = fbHeartbeats;
+    }
+
+    const spUptime = statusPageId ? kumaSnapshot?.uptime24hByMonitorId?.get?.(statusPageId) : undefined;
+    if (typeof spUptime === 'number' && Number.isFinite(spUptime)) {
+      uptime24h = spUptime;
+    } else if (heartbeats.length > 0) {
+      const upCount = heartbeats.filter((hb) => hb.status === 'UP' || hb.status === 'MAINTENANCE').length;
+      uptime24h = Math.round((upCount / heartbeats.length) * 1000) / 10;
+    }
+  }
+
   return {
     host: normalizedHost || 'neznamy-host',
     displayName,
@@ -235,6 +261,8 @@ export function resolveServiceStatus({ host, servicesMap, kumaSnapshot, defaultS
     statusPageUrl,
     matchSource,
     state,
+    incident: kumaSnapshot?.incident ?? null,
+    maintenances: Array.isArray(kumaSnapshot?.maintenances) ? kumaSnapshot.maintenances : [],
     monitor: monitor
       ? {
           id: monitor.id,
@@ -243,6 +271,8 @@ export function resolveServiceStatus({ host, servicesMap, kumaSnapshot, defaultS
           responseTimeMs: monitor.responseTimeMs,
           certDaysRemaining: monitor.certDaysRemaining,
           certIsValid: monitor.certIsValid,
+          heartbeats,
+          uptime24h,
         }
       : null,
     monitoring: {

@@ -82,6 +82,15 @@ function parseBoolean(value, fallback = false) {
   return fallback;
 }
 
+export function parseStatusPageSlug(value) {
+  if (value === undefined || value === null) return '';
+  let slug = String(value).trim();
+  if (!slug) return '';
+  slug = slug.replace(/^\/+|\/+$/g, '');
+  slug = slug.replace(/^status\/+/i, '');
+  return slug.replace(/^\/+|\/+$/g, '');
+}
+
 export function createLogger(level = 'info') {
   const threshold = LOG_LEVELS[String(level).toLowerCase()] ?? LOG_LEVELS.info;
 
@@ -110,6 +119,7 @@ export function loadConfig(env = process.env) {
     uptimeKumaApiKey: String(env.UPTIME_KUMA_API_KEY || '').trim(),
     uptimeKumaUsername: String(env.UPTIME_KUMA_USERNAME || '').trim(),
     uptimeKumaPassword: String(env.UPTIME_KUMA_PASSWORD || ''),
+    uptimeKumaStatusPageSlug: parseStatusPageSlug(env.UPTIME_KUMA_STATUS_PAGE_SLUG),
     pollIntervalMs: parseInteger(env.POLL_INTERVAL_MS, 15000, { min: 1000 }),
     uptimeKumaTimeoutMs: parseInteger(env.UPTIME_KUMA_TIMEOUT_MS, 3000, { min: 200, max: 60000 }),
     cacheStaleAfterMs: parseInteger(env.CACHE_STALE_AFTER_MS, 120000, { min: 1000 }),

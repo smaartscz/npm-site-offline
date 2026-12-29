@@ -65,8 +65,19 @@ curl -sS http://127.0.0.1:8080/error/502 \
       "type": "http",
       "responseTimeMs": null,
       "certDaysRemaining": 58,
-      "certIsValid": true
+      "certIsValid": true,
+      "uptime24h": 91.2,
+      "heartbeatsCount": 45
     },
+    "incident": {
+      "id": "1",
+      "style": "danger",
+      "title": "Kernel panic",
+      "content": "OMV hlásí po updatu kernel panic.",
+      "createdDate": "2026-12-07 15:58:02",
+      "lastUpdatedDate": "2026-12-11 05:10:43"
+    },
+    "maintenances": [],
     "lastSuccessAt": "2026-12-29T12:00:00.000Z",
     "ageMs": 4215,
     "isStale": false,
