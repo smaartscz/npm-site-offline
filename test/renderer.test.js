@@ -60,13 +60,17 @@ test('renderErrorHtml includes accessible dark-mode markup, XSS escaping, and st
   assert.match(html, /<h1>/);
   assert.match(html, /HTTP 502 · Bad Gateway/);
   assert.match(html, /Nedostupná \(DOWN\)/);
+  assert.match(html, /Uptime Kuma potvrzuje, že samotná služba neodpovídá\./);
   assert.match(html, /45 ms/);
   assert.match(html, /10 dní \(brzy vyprší\)/);
   assert.match(html, /nemusí být aktuální/);
   assert.match(html, /Zkusit znovu/);
   assert.match(html, /aria-live="polite"/);
-  assert.match(html, /aria-live="off"/);
   assert.match(html, /forced-colors: active/);
+  assert.ok(!html.includes('<dt>Služba</dt>'));
+  assert.ok(!html.includes('auto-reload-toggle'));
+  assert.ok(!html.includes('Spárování monitoru'));
+  assert.ok(!html.includes('Monitor v Uptime Kuma'));
   assert.ok(!html.includes('<script>alert(1)</script>'));
   assert.ok(!html.includes('javascript:alert(1)'));
   assert.ok(!html.includes('https://fonts.googleapis.com'));
