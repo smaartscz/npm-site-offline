@@ -60,14 +60,17 @@ test('renderErrorHtml includes accessible dark-mode markup, XSS escaping, and st
   assert.match(html, /<h1>/);
   assert.match(html, /HTTP 502 · Bad Gateway/);
   assert.match(html, /Nedostupná \(DOWN\)/);
-  assert.match(html, /Uptime Kuma potvrzuje, že samotná služba neodpovídá\./);
   assert.match(html, /45 ms/);
-  assert.match(html, /10 dní \(brzy vyprší\)/);
+  assert.match(html, /Cert Exp\.: 10 dní/);
+  assert.match(html, /Poslední načtení monitoringu/);
   assert.match(html, /nemusí být aktuální/);
   assert.match(html, /Zkusit znovu/);
+  assert.match(html, /justify-content: center;/);
   assert.match(html, /aria-live="polite"/);
   assert.match(html, /forced-colors: active/);
-  assert.ok(!html.includes('<dt>Služba</dt>'));
+  assert.ok(!html.includes('hostname-line'));
+  assert.ok(!html.includes('class="explanation"'));
+  assert.ok(!html.includes('class="metrics-grid"'));
   assert.ok(!html.includes('auto-reload-toggle'));
   assert.ok(!html.includes('Spárování monitoru'));
   assert.ok(!html.includes('Monitor v Uptime Kuma'));
@@ -77,14 +80,31 @@ test('renderErrorHtml includes accessible dark-mode markup, XSS escaping, and st
   assert.ok(!html.includes('cdn.jsdelivr.net'));
 });
 
-test('renderErrorHtml explains UP proxy error differently from DOWN', () => {
+test('renderErrorHtml and renderErrorJson explain UP proxy error differently from DOWN', () => {
   const upHtml = renderErrorHtml({
     statusCode: 504,
     requestUri: '/',
     resolved: makeResolved({ state: 'UP' }),
   });
   assert.match(upHtml, /Běží, chyba na proxy \(UP\)/);
-  assert.match(upHtml, /reverzní proxy vrátila HTTP 504/);
+  assert.match(upHtml, /Chyba spojení přes proxy ke službě/);
+
+  const upJson = renderErrorJson({
+    statusCode: 504,
+    requestUri: '/',
+    resolved: makeResolved({ state: 'UP' }),
+  });
+  assert.match(upJson.explanation, /reverzní proxy vrátila HTTP 504/);
+});
+
+test('renderErrorHtml renders compact fallback row when no monitor is matched', () => {
+  const html = renderErrorHtml({
+    statusCode: 502,
+    requestUri: '/',
+    resolved: makeResolved({ state: 'UNMONITORED', monitor: null }),
+  });
+  assert.match(html, /class="kuma-fallback-msg"/);
+  assert.match(html, /pro tuto doménu není v Uptime Kuma monitor\./);
 });
 
 test('renderErrorJson returns structured API response with sanitized URL', () => {

@@ -202,8 +202,17 @@ function renderMaintenanceCards(maintenances) {
     .join('\n');
 }
 
-function renderKumaMonitorRow({ safeName, monitor, certDays, responseTimeText }) {
-  if (!monitor) return '';
+function renderKumaMonitorRow({ safeName, monitor, certDays, responseTimeText, fallbackMessage }) {
+  if (!monitor) {
+    return `<div class="kuma-row">
+          <div class="kuma-info">
+            <div class="kuma-title-line">
+              <span class="kuma-service-name">${safeName}</span>
+            </div>
+            ${fallbackMessage ? `<p class="kuma-fallback-msg">${fallbackMessage}</p>` : ''}
+          </div>
+        </div>`;
+  }
   const heartbeats = Array.isArray(monitor.heartbeats) ? monitor.heartbeats.slice(-HEARTBEAT_SLOTS) : [];
   const uptime24h = typeof monitor.uptime24h === 'number' && Number.isFinite(monitor.uptime24h)
     ? monitor.uptime24h
@@ -338,7 +347,6 @@ export function renderErrorHtml({
   const safeUri = escapeHtml(requestUri || '/');
   const safeHeadline = escapeHtml(stateMeta.headline(resolved.displayName));
   const safeExplanation = escapeHtml(stateMeta.explanation(code));
-  const safeDescription = resolved.description ? escapeHtml(resolved.description) : null;
   const safeStatusPageUrl = sanitizeHttpUrl(resolved.statusPageUrl);
   const safeGeneratedAt = escapeHtml(formatDateTimeCs(generatedAt));
   const lastSyncFormatted = formatDateTimeCs(resolved.monitoring.lastSuccessAt);
@@ -353,13 +361,6 @@ export function renderErrorHtml({
     resolved.monitor && typeof resolved.monitor.certDaysRemaining === 'number'
       ? resolved.monitor.certDaysRemaining
       : null;
-  const certWarning = certDays !== null && certDays <= 14;
-  const certText =
-    certDays === null
-      ? null
-      : certDays < 0
-        ? `Expirováno (${certDays} dní)`
-        : `${certDays} dní${resolved.monitor.certIsValid === false ? ' (neplatný)' : ''}`;
 
   const staleBanner =
     resolved.monitoring.isStale && resolved.monitoring.lastSuccessAt
@@ -381,6 +382,7 @@ export function renderErrorHtml({
     monitor: resolved.monitor,
     certDays,
     responseTimeText,
+    fallbackMessage: safeExplanation,
   });
 
   return `<!doctype html>
@@ -463,8 +465,7 @@ export function renderErrorHtml({
     }
 
     .card-header {
-      padding: clamp(1.25rem, 3vw, 2rem);
-      border-bottom: 1px solid var(--border);
+      padding: clamp(1.25rem, 3vw, 2rem) clamp(1.25rem, 3vw, 2rem) 0;
       display: flex;
       flex-direction: column;
       gap: 1rem;
@@ -536,39 +537,11 @@ export function renderErrorHtml({
       color: var(--text);
     }
 
-    .hostname-line {
-      margin: 0;
-      color: var(--text-subtle);
-      font-size: 0.95rem;
-    }
-
-    .hostname-line code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      color: var(--text-muted);
-      background: var(--surface-elevated);
-      padding: 0.1rem 0.4rem;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      word-break: break-word;
-    }
-
     .card-body {
-      padding: clamp(1.25rem, 3vw, 2rem);
+      padding: 1.25rem clamp(1.25rem, 3vw, 2rem) clamp(1.25rem, 3vw, 2rem);
       display: flex;
       flex-direction: column;
       gap: 1.25rem;
-    }
-
-    .explanation {
-      margin: 0;
-      color: var(--text-muted);
-      font-size: 1rem;
-    }
-
-    .service-desc {
-      margin: 0;
-      color: var(--text-subtle);
-      font-size: 0.95rem;
     }
 
     .stale-banner {
@@ -670,10 +643,15 @@ export function renderErrorHtml({
       justify-content: space-between;
       gap: 1rem 1.25rem;
       padding: 1rem 1.15rem;
-      margin-bottom: 0.9rem;
       border-radius: 12px;
       background: #0d1320;
       border: 1px solid var(--border);
+    }
+
+    .kuma-fallback-msg {
+      margin: 0;
+      color: var(--text-subtle);
+      font-size: 0.92rem;
     }
 
     .kuma-info {
@@ -808,42 +786,11 @@ export function renderErrorHtml({
       background: var(--border);
     }
 
-    .metrics-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
-      gap: 0.85rem;
-      margin: 0;
-    }
-
-    .metric-item {
-      padding: 0.85rem 1rem;
-      border-radius: 10px;
-      background: var(--surface-elevated);
-      border: 1px solid var(--border);
-    }
-
-    .metric-item dt {
-      margin: 0 0 0.25rem 0;
-      font-size: 0.82rem;
-      color: var(--text-subtle);
-    }
-
-    .metric-item dd {
-      margin: 0;
-      font-size: 0.98rem;
-      font-weight: 600;
-      color: var(--text);
-      word-break: break-word;
-    }
-
-    .metric-item dd.warn {
-      color: var(--tone-proxy-text);
-    }
-
     .actions {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
+      justify-content: center;
       gap: 0.85rem;
       padding-top: 0.25rem;
     }
@@ -989,7 +936,6 @@ export function renderErrorHtml({
       .kuma-row,
       .uptime-badge,
       .kuma-pill,
-      .metric-item,
       .btn,
       .stale-banner,
       details {
@@ -1019,43 +965,16 @@ export function renderErrorHtml({
           </span>
         </div>
         <h1>${safeHeadline}</h1>
-        <p class="hostname-line">Doména: <code>${safeHost}</code></p>
       </header>
 
       <div class="card-body">
         ${staleBanner}
-
-        <p class="explanation">${safeExplanation}</p>
-        ${safeDescription ? `<p class="service-desc">${safeDescription}</p>` : ''}
-
         ${incidentCardHtml}
         ${maintenanceCardsHtml}
 
         <section aria-labelledby="monitoring-heading">
           <h2 id="monitoring-heading" class="section-title">Stav z monitoringu Uptime Kuma</h2>
           ${kumaRowHtml}
-          <dl class="metrics-grid">
-            <div class="metric-item">
-              <dt>Poslední úspěšné načtení</dt>
-              <dd>${escapeHtml(lastSyncFormatted)}${ageFormatted ? ` (${escapeHtml(ageFormatted)})` : ''}</dd>
-            </div>
-            ${
-              responseTimeText
-                ? `<div class="metric-item">
-              <dt>Poslední odezva</dt>
-              <dd>${escapeHtml(responseTimeText)}</dd>
-            </div>`
-                : ''
-            }
-            ${
-              certText
-                ? `<div class="metric-item">
-              <dt>Platnost TLS certifikátu</dt>
-              <dd${certWarning ? ' class="warn"' : ''}>${escapeHtml(certText)}${certWarning ? ' (brzy vyprší)' : ''}</dd>
-            </div>`
-                : ''
-            }
-          </dl>
         </section>
 
         <div class="actions">
@@ -1081,6 +1000,8 @@ export function renderErrorHtml({
             <dd>${code} ${escapeHtml(httpInfo.title)} — ${escapeHtml(httpInfo.summary)}</dd>
             <dt>Požadovaná cesta</dt>
             <dd>${safeUri}</dd>
+            <dt>Poslední načtení monitoringu</dt>
+            <dd>${escapeHtml(lastSyncFormatted)}${ageFormatted ? ` (${escapeHtml(ageFormatted)})` : ''}</dd>
             <dt>Stránka vygenerována</dt>
             <dd>${safeGeneratedAt}</dd>
           </dl>
