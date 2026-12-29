@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Služba je dočasně nedostupná</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f17;
+      --surface: #111827;
+      --surface-elevated: #172033;
+      --border: #334155;
+      --text: #f1f5f9;
+      --text-muted: #cbd5e1;
+      --primary: #38bdf8;
+      --primary-hover: #7dd3fc;
+      --primary-text: #082f49;
+      --badge-bg: #3b1219;
+      --badge-border: #f87171;
+      --badge-text: #fecaca;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+      line-height: 1.55;
+    }
+
+    main {
+      width: 100%;
+      max-width: 40rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: clamp(1.25rem, 3vw, 2rem);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      background: var(--badge-bg);
+      border: 1px solid var(--badge-border);
+      color: var(--badge-text);
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+
+    h1 {
+      margin: 1rem 0 0.5rem;
+      font-size: clamp(1.4rem, 3vw, 1.9rem);
+      line-height: 1.2;
+    }
+
+    p {
+      margin: 0.5rem 0 1.25rem;
+      color: var(--text-muted);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      padding: 0.1rem 0.4rem;
+      border-radius: 6px;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-block-size: 44px;
+      padding: 0.65rem 1.25rem;
+      border-radius: 10px;
+      border: none;
+      background: var(--primary);
+      color: var(--primary-text);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:hover { background: var(--primary-hover); }
+    button:focus-visible { outline: 3px solid var(--primary-hover); outline-offset: 3px; }
+
+    @media (forced-colors: active) {
+      main, .badge, button { border: 1px solid CanvasText; }
+      button:focus-visible { outline: 3px solid Highlight; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="badge">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/></svg>
+      <span>Služba nedostupná</span>
+    </span>
+    <h1 id="headline">Požadovaná služba je momentálně nedostupná</h1>
+    <p>Doména: <code id="host">tato služba</code></p>
+    <p>Cílový server neodpověděl a zároveň se nepodařilo načíst živý stav z monitoringu (záložní statická stránka). Zkuste stránku načíst znovu za chvíli.</p>
+    <button type="button" id="retry-btn">Zkusit znovu</button>
+  </main>
+  <script>
+    (() => {
+      const host = window.location.hostname;
+      if (host) {
+        const hostEl = document.getElementById('host');
+        const headlineEl = document.getElementById('headline');
+        if (hostEl) hostEl.textContent = host;
+        if (headlineEl) headlineEl.textContent = host + ' je momentálně nedostupná';
+        document.title = host + ' · Dočasně nedostupná';
+      }
+      const btn = document.getElementById('retry-btn');
+      if (btn) btn.addEventListener('click', () => window.location.reload());
+    })();
+  </script>
+</body>
+</html>
