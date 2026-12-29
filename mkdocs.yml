@@ -1,0 +1,56 @@
+site_name: npm-site-offline
+site_description: Dynamická dark-mode chybová stránka (502/503/504) pro Nginx Proxy Manager napojená na Uptime Kuma
+site_url: https://smaartscz.github.io/npm-site-offline/
+repo_url: https://github.com/smaartscz/npm-site-offline
+repo_name: smaartscz/npm-site-offline
+edit_uri: edit/main/docs/
+
+docs_dir: docs
+
+theme:
+  name: material
+  language: cs
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue grey
+      accent: light blue
+      toggle:
+        icon: material/brightness-4
+        name: Přepnout na světlý režim
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue grey
+      accent: light blue
+      toggle:
+        icon: material/brightness-7
+        name: Přepnout na tmavý režim
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+markdown_extensions:
+  - admonition
+  - tables
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - toc:
+      permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+
+nav:
+  - Přehled: index.md
+  - Architektura: architecture.md
+  - Nasazení: deployment.md
+  - Konfigurace: configuration.md
+  - Reference API: api-reference.md
+  - Testování a troubleshooting: testing-and-troubleshooting.md

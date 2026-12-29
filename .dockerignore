@@ -6,6 +6,7 @@ node_modules
 test
 scripts
 docs
+mkdocs.yml
 nginx
 README.md
 *.log

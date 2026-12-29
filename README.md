@@ -21,6 +21,8 @@ Lehká služba v Node.js (bez externích runtime závislostí), která poskytuje
 
 ## Dokumentace
 
+Online verze dokumentace běží na GitHub Pages: **https://smaartscz.github.io/npm-site-offline/**
+
 Podrobná technická a provozní dokumentace je rozdělena do následujících příruček:
 
 - **[Architektura řešení](docs/architecture.md)** — mapa komponent, Mermaid sekvenční diagramy (běžný tok, výpadek Uptime Kuma, statický fallback), principy Nginx konfigurace, priorita párování monitorů, matice stavů a bezpečnost.
@@ -56,6 +58,15 @@ flowchart LR
 ├── package.json                       # ESM projekt bez externích závislostí
 ├── config/
 │   └── services.example.json          # Vzor ručního mapování (host -> název / monitor)
+├── docs/                              # Webová dokumentace (GitHub Pages / MkDocs Material)
+│   ├── index.md
+│   ├── architecture.md
+│   ├── deployment.md
+│   ├── configuration.md
+│   ├── api-reference.md
+│   ├── testing-and-troubleshooting.md
+│   └── images/                        # Screenshoty do README a dokumentace
+├── mkdocs.yml                         # Konfigurace MkDocs Material pro GitHub Pages
 ├── nginx/
 │   └── custom/
 │       ├── server_proxy.conf          # Globální konfigurace pro NPM (/data/nginx/custom/server_proxy.conf)
