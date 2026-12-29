@@ -1,0 +1,16 @@
+{
+  "name": "npm-site-offline",
+  "version": "1.0.0",
+  "description": "Dynamická chybová stránka (502/503/504) pro Nginx Proxy Manager napojená na Uptime Kuma",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/*.test.js",
+    "demo": "node scripts/demo-local.js"
+  },
+  "private": true
+}

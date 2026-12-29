@@ -1,0 +1,43 @@
+services:
+  npm-error-page:
+    build: .
+    container_name: npm-error-page
+    restart: unless-stopped
+    # Pro načtení hodnot z .env vytvoř .env podle .env.example (volitelné).
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: ${PORT:-8080}
+      HOST: 0.0.0.0
+      UPTIME_KUMA_URL: ${UPTIME_KUMA_URL:-http://uptime-kuma:3001}
+      UPTIME_KUMA_API_KEY: ${UPTIME_KUMA_API_KEY:-}
+      UPTIME_KUMA_USERNAME: ${UPTIME_KUMA_USERNAME:-}
+      UPTIME_KUMA_PASSWORD: ${UPTIME_KUMA_PASSWORD:-}
+      POLL_INTERVAL_MS: ${POLL_INTERVAL_MS:-15000}
+      UPTIME_KUMA_TIMEOUT_MS: ${UPTIME_KUMA_TIMEOUT_MS:-3000}
+      CACHE_STALE_AFTER_MS: ${CACHE_STALE_AFTER_MS:-120000}
+      SERVICES_MAP_PATH: /app/config/services.json
+      AUTO_RELOAD_SECONDS: ${AUTO_RELOAD_SECONDS:-30}
+      STATUS_PAGE_URL: ${STATUS_PAGE_URL:-}
+      ENABLE_PREVIEW_ENDPOINT: ${ENABLE_PREVIEW_ENDPOINT:-false}
+      ENABLE_STATUS_API: ${ENABLE_STATUS_API:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      # Pokud chceš ruční mapování služeb, zkopíruj config/services.example.json -> config/services.json
+      # a odkomentuj následující řádek (na SELinux hostech přidej :ro,z).
+      # - ./config/services.json:/app/config/services.json:ro
+      - ./config/services.example.json:/app/config/services.example.json:ro
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    mem_limit: 128m
+    pids_limit: 64
+    networks:
+      - npm_default
+
+networks:
+  # Název sdílené Docker sítě, ve které běží Nginx Proxy Manager a Uptime Kuma.
+  # Zjisti přes: docker network ls
+  npm_default:
+    external: true

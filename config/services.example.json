@@ -1,0 +1,21 @@
+{
+  "$schema": "Volitelné ruční mapování hostname -> služba / Uptime Kuma monitor. Zkopíruj jako config/services.json.",
+  "hosts": {
+    "plex.domena.cz": {
+      "displayName": "Plex Media Server",
+      "monitorName": "Plex (TCP 32400)",
+      "description": "Multimediální server v domácí síti.",
+      "statusPageUrl": "https://status.domena.cz/status/main"
+    },
+    "grafana.domena.cz": {
+      "displayName": "Grafana",
+      "monitorId": "2",
+      "description": "Metriky a dashboardy infrastruktury."
+    },
+    "*.dev.domena.cz": {
+      "displayName": "Vývojové prostředí",
+      "monitorHostname": "dev-host.internal",
+      "description": "Testovací a staging služby."
+    }
+  }
+}
