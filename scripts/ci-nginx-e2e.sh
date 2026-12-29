@@ -135,9 +135,9 @@ echo "OK [Test 3]: HTTP $CODE"
 echo "==> Test 4: Zastavení $APP_CONTAINER -> ověření nouzového fallback-error.html"
 docker stop "$APP_CONTAINER" >/dev/null
 CODE="$(curl -sS -H "Host: fallback.domena.cz" -D "$TMP_DIR/h4.txt" -o "$TMP_DIR/b4.txt" -w "%{http_code}" "http://127.0.0.1:${NGINX_PORT}/")"
-[ "$CODE" = "502" ] || { echo "CHYBA [Test 4]: očekáváno 502, získáno $CODE"; cat "$TMP_DIR/h4.txt"; exit 1; }
+[ "$CODE" = "502" ] || { echo "CHYBA [Test 4]: očekáváno 502, získáno $CODE"; cat "$TMP_DIR/h4.txt"; docker logs "$NGINX_CONTAINER" || true; exit 1; }
 assert_no_location "$TMP_DIR/h4.txt" "Test 4"
-grep -q 'záložní statická stránka' "$TMP_DIR/b4.txt" || { echo "CHYBA [Test 4]: nevrátil se fallback-error.html"; cat "$TMP_DIR/b4.txt"; exit 1; }
+grep -q 'záložní statická stránka' "$TMP_DIR/b4.txt" || { echo "CHYBA [Test 4]: nevrátil se fallback-error.html"; cat "$TMP_DIR/b4.txt"; docker logs "$NGINX_CONTAINER" || true; exit 1; }
 echo "OK [Test 4]: HTTP $CODE (fallback-error.html)"
 
 echo "==> Všechny Docker & Nginx E2E testy prošly."
