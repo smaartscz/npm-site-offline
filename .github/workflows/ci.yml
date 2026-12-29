@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: Tests (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [20, 22]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Run unit, integration, config, and docs tests
+        run: npm test
+
+      - name: Run demo smoke test
+        run: npm run test:smoke
+
+  docker-and-nginx-e2e:
+    name: Docker & Nginx E2E
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet
+
+      - name: Build Docker image
+        run: docker build -t smaartscz/npm-error-page:ci .
+
+      - name: Run Nginx error_page and fallback E2E tests
+        run: bash scripts/ci-nginx-e2e.sh
+
+  ci:
+    name: CI
+    if: always()
+    needs: [test, docker-and-nginx-e2e]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check all required jobs succeeded
+        run: |
+          echo "test=${{ needs.test.result }}"
+          echo "docker-and-nginx-e2e=${{ needs.docker-and-nginx-e2e.result }}"
+          if [ "${{ needs.test.result }}" != "success" ] || [ "${{ needs.docker-and-nginx-e2e.result }}" != "success" ]; then
+            echo "One or more CI jobs failed."
+            exit 1
+          fi
