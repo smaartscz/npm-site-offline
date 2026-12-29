@@ -22,14 +22,14 @@ Podrobná technická a provozní dokumentace je rozdělena do následujících p
 
 ```mermaid
 flowchart LR
-    Client["Prohlížeč / API klient"] -->|https://sluzba.domena.cz| NPM["Nginx Proxy Manager"]
-    NPM -->|proxy_pass| Backend["Backend služba"]
-    Backend -.->|502 / 503 / 504| NPM
-    NPM -->|"interní subrequest<br/>/__npm_error/502"| Service["npm-error-page (:8080)"]
-    Service -->|čte z cache O(1)| Cache[("In-memory cache")]
+    Client["Prohlížeč / API klient"] -->|"https://sluzba.domena.cz"| NPM["Nginx Proxy Manager"]
+    NPM -->|"proxy_pass"| Backend["Backend služba"]
+    Backend -.->|"502 / 503 / 504"| NPM
+    NPM -->|"interní subrequest /__npm_error/502"| Service["npm-error-page (:8080)"]
+    Service -->|"čte z cache O(1)"| Cache[("In-memory cache")]
     Service -.->|"při výpadku služby"| Fallback["fallback-error.html"]
-    Poller["Background poller<br/>(každých 15 s, timeout 3 s)"] -->|"GET /metrics<br/>Basic Auth :API_KEY"| Kuma["Uptime Kuma"]
-    Poller -->|atomicky aktualizuje| Cache
+    Poller["Background poller (15 s, timeout 3 s)"] -->|"GET /metrics · Basic Auth :API_KEY"| Kuma["Uptime Kuma"]
+    Poller -->|"atomicky aktualizuje"| Cache
 ```
 
 > **Proč `npm-error-page` vrací HTTP `200`, ale klient dostane `502`/`503`/`504`?**
