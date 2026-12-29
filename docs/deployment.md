@@ -22,6 +22,16 @@ curl -u ":TVUJ_API_KLIC" http://UPTIME_KUMA_HOST:3001/metrics | head -n 20
 
 Očekávaný výstup obsahuje řádky typu `monitor_status{monitor_id="1",...}`.
 
+### Pokud máš v Uptime Kuma vypnutou autentizaci (bez API klíče)
+Když jsou v Uptime Kuma zakázané API klíče kvůli vypnuté autentizaci, `/metrics` nevyžaduje přihlášení:
+- Nech `UPTIME_KUMA_API_KEY`, `UPTIME_KUMA_USERNAME` i `UPTIME_KUMA_PASSWORD` prázdné (klient nepošle hlavičku `Authorization`).
+- Dostupnost ověř bez `-u`:
+  ```bash
+  curl http://UPTIME_KUMA_HOST:3001/metrics | head -n 20
+  ```
+
+> **Bezpečnostní poznámka:** Bez autentizace nikdy nevystavuj Uptime Kuma ani jeho `/metrics` veřejně do internetu bez ochrany (např. VPN, interní síť nebo SSO před proxy).
+
 ### Poznámka k TLS / self-signed certifikátům
 - Nejjednodušší a nejrychlejší je používat v rámci Docker sítě interní HTTP adresu (`http://uptime-kuma:3001`).
 - Pokud musíš na Uptime Kuma přistupovat přes `https://` se self-signed certifikátem, namountuj vlastní CA certifikát do kontejneru (read-only) a nastav proměnnou prostředí `NODE_EXTRA_CA_CERTS=/certs/ca.crt`.
@@ -42,16 +52,22 @@ docker network connect npm_default <nazev-npm-kontejneru>
 docker network connect npm_default <nazev-uptime-kuma-kontejneru>
 ```
 
-> Pokud se tvoje síť jmenuje jinak než `npm_default`, uprav sekci `networks` v [docker-compose.yml](../docker-compose.yml).
+> Pokud NPM a Uptime Kuma běží ve **dvou oddělených Docker sítích** (např. `npm_default` a `uptime_kuma_default`), nemusíš existující kontejnery přepojovat — stačí připojit samotný kontejner `npm-error-page` do **obou** sítí současně (viz příklad níže). Pokud se sítě jmenují jinak, uprav sekci `networks` v [docker-compose.yml](../docker-compose.yml).
 
-### Příklad integrace do existujícího Docker Compose stacku
-Pokud provozuješ NPM a Uptime Kuma v jednom `compose.yml` (nebo v Portaineru), můžeš nejprve sestavit image lokálně pod názvem `smaartscz/npm-error-page:latest`:
+### Příklad integrace do existujícího Docker Compose stacku / Portaineru
+Pokud službu nasazuješ jako samostatný stack v **Portaineru** nebo ji přidáváš do existujícího `compose.yml`, nejprve na serveru sestav lokální image:
 
 ```bash
 docker build -t smaartscz/npm-error-page:latest .
 ```
 
-A následně ho v existujícím `compose.yml` použít přímo přes `image:` (bez `build:`):
+Zjisti také přesný název kontejneru Uptime Kuma a jeho síť:
+
+```bash
+docker ps --format "table {{.Names}}\t{{.Networks}}" | grep -i kuma
+```
+
+Poté můžeš v Portaineru (nebo v jiném Compose souboru) použít následující kompletní a validní YAML — **včetně horní sekce `networks:`** s `external: true` a inline `environment:` (bez relativních `./` cest, které v Portaineru nefungují):
 
 ```yaml
 services:
@@ -59,16 +75,42 @@ services:
     image: smaartscz/npm-error-page:latest
     container_name: npm-error-page
     restart: unless-stopped
-    env_file:
-      - ./npm-site-offline/.env
-    volumes:
-      - ./npm-site-offline/config/services.json:/app/config/services.json:ro
+    environment:
+      PORT: 8080
+      HOST: 0.0.0.0
+      # Nahraď přesným názvem kontejneru Uptime Kuma (např. uptime-kuma nebo uptime_kuma)
+      UPTIME_KUMA_URL: http://uptime-kuma:3001
+      # Nech prázdné, pokud má Uptime Kuma vypnutou autentizaci
+      UPTIME_KUMA_API_KEY: ""
+      POLL_INTERVAL_MS: 15000
+      UPTIME_KUMA_TIMEOUT_MS: 3000
+      CACHE_STALE_AFTER_MS: 120000
+      AUTO_RELOAD_SECONDS: 30
+      ENABLE_PREVIEW_ENDPOINT: "false"
+      ENABLE_STATUS_API: "true"
+      LOG_LEVEL: info
+    # V Portaineru použij pro volitelné ruční mapování vždy absolutní cestu:
+    # volumes:
+    #   - /absolutni/cesta/k/npm-site-offline/config/services.json:/app/config/services.json:ro
     read_only: true
     security_opt:
       - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 64
     networks:
       - npm_default
+      # Pokud Uptime Kuma běží v oddělené síti, nech ji připojenou i sem:
+      - uptime_kuma_default
+
+networks:
+  npm_default:
+    external: true
+  # Pokud NPM i Uptime Kuma sdílí jen jednu síť, tuto síť odstraň z obou míst:
+  uptime_kuma_default:
+    external: true
 ```
+
+> **Pozor na chybu `refers to undefined network`:** Každá síť uvedená pod `services.<sluzba>.networks` musí být zároveň deklarovaná v horní (root) sekci `networks:` s `external: true`.
 
 ## 3. Konfigurace `.env` a `config/services.json`
 
