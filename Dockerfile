@@ -1,5 +1,9 @@
 FROM node:22-alpine
 
+LABEL org.opencontainers.image.title="npm-error-page" \
+      org.opencontainers.image.description="Dynamická chybová stránka (502/503/504) pro Nginx Proxy Manager napojená na Uptime Kuma" \
+      org.opencontainers.image.source="https://github.com/smaartscz/npm-site-offline"
+
 WORKDIR /app
 
 # Kopírování pouze zdrojových souborů (žádné runtime závislosti)

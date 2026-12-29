@@ -45,12 +45,18 @@ docker network connect npm_default <nazev-uptime-kuma-kontejneru>
 > Pokud se tvoje síť jmenuje jinak než `npm_default`, uprav sekci `networks` v [docker-compose.yml](../docker-compose.yml).
 
 ### Příklad integrace do existujícího Docker Compose stacku
-Pokud provozuješ NPM a Uptime Kuma v jednom `compose.yml`, můžeš službu přidat přímo do stejného stacku:
+Pokud provozuješ NPM a Uptime Kuma v jednom `compose.yml` (nebo v Portaineru), můžeš nejprve sestavit image lokálně pod názvem `smaartscz/npm-error-page:latest`:
+
+```bash
+docker build -t smaartscz/npm-error-page:latest .
+```
+
+A následně ho v existujícím `compose.yml` použít přímo přes `image:` (bez `build:`):
 
 ```yaml
 services:
   npm-error-page:
-    build: ./npm-site-offline
+    image: smaartscz/npm-error-page:latest
     container_name: npm-error-page
     restart: unless-stopped
     env_file:
@@ -98,10 +104,14 @@ Kontejner běží pod neprivilegovaným uživatelem `node` (**UID `1000`**) s `r
 ## 4. Spuštění služby `npm-error-page`
 
 1. Pokud používáš ruční mapování `config/services.json`, odkomentuj příslušný řádek bind mountu v [docker-compose.yml](../docker-compose.yml).
-2. Sestav a spusť kontejner:
+2. Sestav image a spusť kontejner (výchozí tag je `smaartscz/npm-error-page:latest`, lze změnit přes `IMAGE_NAME` a `IMAGE_TAG` v `.env`):
    ```bash
    docker compose up -d --build
    docker compose ps
+   ```
+   Případně můžeš image sestavit i samostatně bez Compose:
+   ```bash
+   docker build -t smaartscz/npm-error-page:latest .
    ```
 3. Ověř stav healthchecku a načtení monitorů z Uptime Kuma:
    ```bash
