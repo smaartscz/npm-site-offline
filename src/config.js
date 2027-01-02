@@ -151,6 +151,8 @@ export function loadConfig(env = process.env) {
     externalUptimeKumaPassword: String(env.EXTERNAL_UPTIME_KUMA_PASSWORD || ''),
     externalUptimeKumaToken: String(env.EXTERNAL_UPTIME_KUMA_TOKEN || '').trim(),
     externalUptimeKumaTimeoutMs: parseInteger(env.EXTERNAL_UPTIME_KUMA_TIMEOUT_MS, 8000, { min: 1000, max: 60000 }),
+    externalAutoIncidentIncludeMonitors: parseCsvList(env.EXTERNAL_AUTO_INCIDENT_INCLUDE_MONITORS),
+    externalAutoIncidentExcludeMonitors: parseCsvList(env.EXTERNAL_AUTO_INCIDENT_EXCLUDE_MONITORS),
     pollIntervalMs: parseInteger(env.POLL_INTERVAL_MS, 15000, { min: 1000 }),
     uptimeKumaTimeoutMs: parseInteger(env.UPTIME_KUMA_TIMEOUT_MS, 3000, { min: 200, max: 60000 }),
     cacheStaleAfterMs: parseInteger(env.CACHE_STALE_AFTER_MS, 120000, { min: 1000 }),

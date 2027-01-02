@@ -412,7 +412,7 @@ test('integration: wires onMetricsSuccess to autoIncidentManager and exposes aut
     assert.equal(health.autoIncident.downCount, 1);
     assert.equal(health.autoIncident.qualifiedCount, 0);
     assert.deepEqual(health.autoIncident.targets, [
-      { name: 'local', slug: 'general', incidentId: null },
+      { name: 'local', slug: 'general', active: false, title: null, incidentId: null },
     ]);
   } finally {
     kumaClient.stop();

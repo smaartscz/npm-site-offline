@@ -34,6 +34,8 @@ Služba načítá `.env` soubor při startu pomocí vestavěného parseru v [src
 | `EXTERNAL_UPTIME_KUMA_PASSWORD` | `""` | řetězec | Heslo k `EXTERNAL_UPTIME_KUMA_USERNAME`. |
 | `EXTERNAL_UPTIME_KUMA_TOKEN` | `""` | řetězec | JWT token pro externí Uptime Kuma (`loginByToken`). |
 | `EXTERNAL_UPTIME_KUMA_TIMEOUT_MS` | `8000` | celé číslo `1000`–`60000` (ms) | Timeout Socket.IO operací pro externí instanci Uptime Kuma. |
+| `EXTERNAL_AUTO_INCIDENT_INCLUDE_MONITORS` | `""` | CSV seznam | Oddělený whitelist monitorů pro externí UK (ID nebo přesný název bez ohledu na velikost písmen). Pokud jsou obě proměnné `EXTERNAL_AUTO_INCIDENT_*` prázdné, externí cíl zdědí `AUTO_INCIDENT_INCLUDE_MONITORS` / `AUTO_INCIDENT_EXCLUDE_MONITORS`. |
+| `EXTERNAL_AUTO_INCIDENT_EXCLUDE_MONITORS` | `""` | CSV seznam | Oddělený blacklist monitorů pro externí UK (ID nebo přesný název bez ohledu na velikost písmen). Při nastavení alespoň jedné z proměnných `EXTERNAL_AUTO_INCIDENT_*` externí cíl použije vlastní nezávislý filtr. |
 | `POLL_INTERVAL_MS` | `15000` | celé číslo `>= 1000` (ms) | Interval obnovy cache z Uptime Kuma `/metrics`. |
 | `UPTIME_KUMA_TIMEOUT_MS` | `3000` | celé číslo `200`–`60000` (ms) | Maximální doba čekání na odpověď z `/metrics`. Při překročení se pokus přeruší a zůstane předchozí cache. |
 | `CACHE_STALE_AFTER_MS` | `120000` | celé číslo `>= 1000` (ms) | Po jaké době od posledního úspěšného načtení (`lastSuccessAt`) se data označí jako zastaralá (`isStale: true`) a v HTML se zobrazí varovný banner. |
