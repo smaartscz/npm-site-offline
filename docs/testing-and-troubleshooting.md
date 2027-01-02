@@ -17,8 +17,9 @@ Testovací sada v [test/](../test/) pokrývá:
 - [renderer.test.js](../test/renderer.test.js) — HTML šablonu, XSS escapování, sanitizaci `statusPageUrl`, dark-mode a přístupnostní značky i JSON výstup.
 - [integration.test.js](../test/integration.test.js) — reálný mock Uptime Kuma + skutečný HTTP server včetně `X-Preserve-Status: 1`, JSON negociace, timeoutu, zachování cache při výpadku Uptime Kuma a napojení `autoIncidentManager` na `/healthz`.
 - [auto-incident.test.js](../test/auto-incident.test.js) — stavový automat automatických incidentů (`delayMs`, `PENDING`/`MAINTENANCE`/`UP`, aktualizace in-place, `resolveDelayMs`, `include`/`exclude`, více cílů s oddělenými ID a retry, serializace souběžných `evaluate`).
+- [incident-sync.test.js](../test/incident-sync.test.js) — jednosměrná synchronizace ručních incidentů (vytvoření, update na místě, cílené odepnutí, vyloučení auto-incident ID, párování při startu pro UK v1/v2, retry a serializace).
 - [kuma-socket.test.js](../test/kuma-socket.test.js) — Socket.IO klient (`websocket` transport, `extraHeaders` pro API klíč, `autoLogin`/`session`/`loginRequired`/`loginByToken`/`login`, fallback timeout, disconnect handling, `postIncident` validace a ochrana proti `unpinIncident` bez explicitního povolení).
-- [config.test.js](../test/config.test.js) — `loadConfig` (výchozí hodnoty, meze, booleany, `LOG_LEVEL`, `AUTO_INCIDENT_*`, `EXTERNAL_UPTIME_KUMA_*`, `UPTIME_KUMA_TOKEN`), `loadDotEnv`, `parseCsvList` a bezpečné načítání `loadServicesMap`.
+- [config.test.js](../test/config.test.js) — `loadConfig` (výchozí hodnoty, meze, booleany, `LOG_LEVEL`, `AUTO_INCIDENT_*`, `INCIDENT_SYNC_ENABLED`, `EXTERNAL_UPTIME_KUMA_*`, `UPTIME_KUMA_TOKEN`), `loadDotEnv`, `parseCsvList` a bezpečné načítání `loadServicesMap`.
 - [docs-and-configs.test.js](../test/docs-and-configs.test.js) — validaci `config/services.example.json`, všech relativních Markdown odkazů a syntaxe Mermaid bloků v `README.md` a `docs/*.md`.
 
 ### Automatický smoke test dema

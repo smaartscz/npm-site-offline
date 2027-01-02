@@ -91,6 +91,7 @@ export function createAutoIncidentManager(config, { socketClient, logger = conso
 
   const downSinceMap = new Map();
   const targetIncidentIds = new Map();
+  const managedLocalIncidentIds = new Set();
   let activeIncident = null; // { signature, title, content, style, startedAtMs }
   let recoveredSinceMs = null;
   let lastError = null;
@@ -131,6 +132,9 @@ export function createAutoIncidentManager(config, { socketClient, logger = conso
           hasId ? { ...payload, id: existingId } : payload
         );
         targetIncidentIds.set(target.name, result?.id ?? existingId ?? null);
+        if (target.name === 'local' && result?.id !== undefined && result?.id !== null) {
+          managedLocalIncidentIds.add(String(result.id));
+        }
         anySuccess = true;
         logger.info?.(
           `Automatický incident ${hasId ? 'aktualizován' : 'vytvořen'} na ${target.name}/${target.slug}: "${payload.title}"`
@@ -276,5 +280,6 @@ export function createAutoIncidentManager(config, { socketClient, logger = conso
   return {
     evaluate,
     getStatus,
+    getManagedLocalIncidentIds: () => new Set(managedLocalIncidentIds),
   };
 }

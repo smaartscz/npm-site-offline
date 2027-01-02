@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createAutoIncidentManager } from '../src/auto-incident.js';
 import { loadConfig } from '../src/config.js';
+import { createIncidentSyncManager } from '../src/incident-sync.js';
 import { createKumaClient } from '../src/kuma-client.js';
 import { createAppServer } from '../src/server.js';
 
@@ -417,5 +418,125 @@ test('integration: wires onMetricsSuccess to autoIncidentManager and exposes aut
     kumaClient.stop();
     await close(server);
     await close(mockKuma);
+  }
+});
+
+test('integration: wires onStatusPageSuccess to incidentSyncManager and avoids unpinning on HTTP 500', async () => {
+  let pageStatus = 200;
+  let localIncidents = [
+    { id: 10, style: 'warning', title: 'Plánovaný restart', content: 'Za 5 min', pin: true, active: true },
+  ];
+
+  const mockLocal = http.createServer((req, res) => {
+    if (req.url === '/metrics') {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end(METRICS);
+      return;
+    }
+    if (req.url === '/api/status-page/general') {
+      if (pageStatus !== 200) {
+        res.writeHead(pageStatus);
+        res.end('Server Error');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ incidents: localIncidents, publicGroupList: [], maintenanceList: [] }));
+      return;
+    }
+    if (req.url === '/api/status-page/heartbeat/general') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ heartbeatList: {}, uptimeList: {} }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  const mockExternal = http.createServer((req, res) => {
+    if (req.url === '/api/status-page/public') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ incidents: [] }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  const localUrl = await listen(mockLocal);
+  const externalUrl = await listen(mockExternal);
+
+  const posts = [];
+  const resolves = [];
+  const fakeSocketClient = {
+    async postIncident(target, payload) {
+      posts.push({ target: target.name, payload });
+      return { id: 301 };
+    },
+    async resolveIncident(target, incidentId, payload) {
+      resolves.push({ target: target.name, incidentId, payload });
+      return { method: 'editIncident', incident: { id: incidentId, ...payload, pin: false } };
+    },
+  };
+
+  const config = loadConfig({
+    UPTIME_KUMA_URL: localUrl,
+    UPTIME_KUMA_STATUS_PAGE_SLUG: 'general',
+    INCIDENT_SYNC_ENABLED: 'true',
+    EXTERNAL_UPTIME_KUMA_URL: externalUrl,
+    EXTERNAL_UPTIME_KUMA_STATUS_PAGE_SLUG: 'public',
+  });
+
+  const autoIncidentManager = createAutoIncidentManager(config, {
+    socketClient: fakeSocketClient,
+    logger: { debug() {}, info() {}, warn() {}, error() {} },
+  });
+  const incidentSyncManager = createIncidentSyncManager(config, {
+    socketClient: fakeSocketClient,
+    getExcludedLocalIds: () => autoIncidentManager.getManagedLocalIncidentIds(),
+    logger: { debug() {}, info() {}, warn() {}, error() {} },
+  });
+  const kumaClient = createKumaClient(config, {
+    logger: { debug() {}, info() {}, warn() {}, error() {} },
+    onStatusPageSuccess: (incidents, nowMs) => incidentSyncManager.sync(incidents, nowMs),
+  });
+
+  const server = createAppServer({
+    config,
+    kumaClient,
+    autoIncidentManager,
+    incidentSyncManager,
+    getServicesMap: () => ({ hosts: {} }),
+  });
+  const baseUrl = await listen(server);
+
+  try {
+    // 1. Local incident mirrored to external
+    await kumaClient.refresh();
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].payload.title, 'Plánovaný restart');
+    const health1 = await (await fetch(`${baseUrl}/healthz`)).json();
+    assert.equal(health1.incidentSync.enabled, true);
+    assert.equal(health1.incidentSync.syncedCount, 1);
+
+    // 2. Transient HTTP 500 on local status page must NOT unpin
+    pageStatus = 500;
+    await kumaClient.refresh();
+    assert.equal(resolves.length, 0);
+    const health2 = await (await fetch(`${baseUrl}/healthz`)).json();
+    assert.equal(health2.incidentSync.syncedCount, 1);
+
+    // 3. Local status page recovers with empty incidents -> unpins external
+    pageStatus = 200;
+    localIncidents = [];
+    await kumaClient.refresh();
+    assert.equal(resolves.length, 1);
+    assert.equal(resolves[0].incidentId, 301);
+    const health3 = await (await fetch(`${baseUrl}/healthz`)).json();
+    assert.equal(health3.incidentSync.syncedCount, 0);
+  } finally {
+    kumaClient.stop();
+    await close(server);
+    await close(mockLocal);
+    await close(mockExternal);
   }
 });

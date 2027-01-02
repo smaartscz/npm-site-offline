@@ -61,7 +61,7 @@ function normalizeMaintenances(rawList) {
   return result;
 }
 
-function normalizeIncidents(payload) {
+export function normalizeIncidents(payload) {
   if (Array.isArray(payload?.incidents)) {
     return payload.incidents.map(normalizeIncident).filter(Boolean);
   }
@@ -138,7 +138,10 @@ function parseHeartbeatPayload(payload) {
  * when `UPTIME_KUMA_STATUS_PAGE_SLUG` is configured) and keeps an in-memory cache.
  * Requests to the error page read synchronously from the snapshot and never block on Kuma.
  */
-export function createKumaClient(config, { fetchImpl = fetch, logger = console, onMetricsSuccess = null } = {}) {
+export function createKumaClient(
+  config,
+  { fetchImpl = fetch, logger = console, onMetricsSuccess = null, onStatusPageSuccess = null } = {}
+) {
   const baseUrl = config.uptimeKumaUrl ? config.uptimeKumaUrl.replace(/\/+$/, '') : '';
   const configured = Boolean(baseUrl);
   const metricsUrl = configured ? `${baseUrl}/metrics` : null;
@@ -193,7 +196,7 @@ export function createKumaClient(config, { fetchImpl = fetch, logger = console, 
   }
 
   async function refreshStatusPage(headers) {
-    if (!statusPageConfigured || !statusPageUrl || !heartbeatUrl) return;
+    if (!statusPageConfigured || !statusPageUrl || !heartbeatUrl) return false;
 
     const jsonHeaders = {
       Accept: 'application/json',
@@ -214,6 +217,7 @@ export function createKumaClient(config, { fetchImpl = fetch, logger = console, 
     ]);
 
     const errors = [];
+    let pageLoaded = false;
 
     if (pageRes.status === 'fulfilled') {
       if (pageRes.value.ok) {
@@ -224,6 +228,7 @@ export function createKumaClient(config, { fetchImpl = fetch, logger = console, 
           state.incidents = parsed.incidents;
           state.maintenances = parsed.maintenances;
           state.statusPageMonitorIdByName = parsed.statusPageMonitorIdByName;
+          pageLoaded = true;
         } catch (err) {
           errors.push(`status-page JSON: ${err.message}`);
         }
@@ -260,6 +265,8 @@ export function createKumaClient(config, { fetchImpl = fetch, logger = console, 
     } else {
       state.lastStatusPageError = null;
     }
+
+    return pageLoaded;
   }
 
   async function refresh() {
@@ -325,7 +332,14 @@ export function createKumaClient(config, { fetchImpl = fetch, logger = console, 
         }
       } finally {
         if (statusPagePromise) {
-          await statusPagePromise;
+          const pageLoaded = await statusPagePromise;
+          if (pageLoaded && typeof onStatusPageSuccess === 'function') {
+            try {
+              await onStatusPageSuccess(state.incidents, Date.now());
+            } catch (cbErr) {
+              logger.warn?.(`Chyba v onStatusPageSuccess callbacku: ${cbErr?.message || cbErr}`);
+            }
+          }
         }
         inFlight = null;
       }

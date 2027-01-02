@@ -49,7 +49,13 @@ function parseErrorCode(rawCode) {
   return SUPPORTED_CODES.has(parsed) ? parsed : 502;
 }
 
-export function createAppServer({ config, kumaClient, autoIncidentManager = null, getServicesMap }) {
+export function createAppServer({
+  config,
+  kumaClient,
+  autoIncidentManager = null,
+  incidentSyncManager = null,
+  getServicesMap,
+}) {
   return http.createServer((req, res) => {
     const method = (req.method || 'GET').toUpperCase();
     if (method !== 'GET' && method !== 'HEAD') {
@@ -81,6 +87,7 @@ export function createAppServer({ config, kumaClient, autoIncidentManager = null
           lastError: snapshot.lastError,
         },
         autoIncident: autoIncidentManager ? autoIncidentManager.getStatus() : { enabled: false },
+        incidentSync: incidentSyncManager ? incidentSyncManager.getStatus() : { enabled: false },
       });
       return;
     }

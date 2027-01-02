@@ -20,7 +20,6 @@ function emitWithAck(socket, event, args, timeoutMs) {
     const timer = setTimeout(() => {
       finish(new Error(`Socket.IO timeout při události "${event}" (${timeoutMs} ms)`));
     }, timeoutMs);
-    timer.unref?.();
 
     socket.once?.('disconnect', onDisconnect);
 
@@ -80,7 +79,6 @@ export function createKumaSocketClient({ ioImpl = io, logger = console } = {}) {
         const overallTimer = setTimeout(() => {
           done(new Error(`Vypršel čas připojení/přihlášení k Uptime Kuma (${target.name}, ${timeoutMs} ms)`));
         }, timeoutMs);
-        overallTimer.unref?.();
 
         const performLogin = async () => {
           if (loginStarted || settled) return;
@@ -135,7 +133,6 @@ export function createKumaSocketClient({ ioImpl = io, logger = console } = {}) {
               done();
             }
           }, fallbackDelay);
-          authTimer.unref?.();
         };
 
         socket.on('connect', onConnect);

@@ -5,7 +5,7 @@ Lehká služba v Node.js (s jedinou runtime závislostí `socket.io-client` pro 
 - **Zachovává původní URL i HTTP status kód** (`502`, `503`, `504`) bez vnějšího `302` redirectu.
 - **Dynamicky rozpozná službu** podle příchozího hostname (`$http_host` / `X-Forwarded-Host`).
 - **Čte stav z Uptime Kuma server-side** přes `/metrics` (s API klíčem i bez autentizace) do paměťové cache s krátkým timeoutem — a při nastavení `UPTIME_KUMA_STATUS_PAGE_SLUG` zobrazuje i **Uptime Kuma heartbeat bar**, **uptime % za 24 h**, **`Cert Exp.`** a **aktuální incident / údržbu**.
-- **Volitelně automaticky spravuje incidenty** přímo v Uptime Kuma v1 i v2 (včetně volitelné externí instance) přes krátkodobé Socket.IO spojení s debounce pro pád i zotavení a cíleným odepnutím přes `editIncident`.
+- **Volitelně automaticky spravuje a synchronizuje incidenty** přímo v Uptime Kuma v1 i v2 (včetně jednosměrného zrcadlení ručních incidentů na volitelnou externí instanci) přes krátkodobé Socket.IO spojení s debounce pro pád i zotavení a cíleným odepnutím přes `editIncident`.
 - **Rozlišuje typ výpadku**: jiná zpráva pro `DOWN` (služba opravdu neběží) a jiná pro `UP` (chyba na proxy/síti), `MAINTENANCE`, `PENDING`, `UNMONITORED` či nedostupný monitoring.
 - **Podporuje obsahovou negociaci**: prohlížečům vrací HTML, API klientům (`Accept: application/json`) strukturovaný JSON.
 
@@ -80,6 +80,7 @@ flowchart LR
 │   ├── kuma-client.js                 # Periodický poller s timeoutem a in-memory cache
 │   ├── kuma-socket.js                 # Krátkodobý Socket.IO klient pro správu incidentů v UK v1/v2
 │   ├── auto-incident.js               # Stavový automat pro automatické vytváření/aktualizaci/odepínání incidentů
+│   ├── incident-sync.js               # Jednosměrná synchronizace ručních incidentů (lokální UK -> externí UK)
 │   ├── matcher.js                     # Normalizace hostu, ruční i automatické párování monitorů
 │   ├── renderer.js                    # Dark-mode HTML šablona (WCAG, bez CDN) + JSON render
 │   └── server.js                      # HTTP server (/error/:code, /api/status, /healthz, /preview/:code)
@@ -89,6 +90,7 @@ flowchart LR
     ├── auto-incident.test.js
     ├── config.test.js
     ├── docs-and-configs.test.js
+    ├── incident-sync.test.js
     ├── integration.test.js
     ├── kuma-socket.test.js
     ├── matcher.test.js

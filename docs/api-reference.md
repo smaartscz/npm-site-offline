@@ -169,6 +169,14 @@ Endpoint pro Docker `HEALTHCHECK` a orchestrační nástroje.
       }
     ],
     "lastError": null
+  },
+  "incidentSync": {
+    "enabled": false,
+    "syncedCount": 0,
+    "target": null,
+    "synced": [],
+    "lastSyncAt": null,
+    "lastError": null
   }
 }
 ```

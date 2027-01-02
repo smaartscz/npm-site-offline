@@ -153,6 +153,7 @@ test('loadConfig parses AUTO_INCIDENT_*, UPTIME_KUMA_TOKEN, and EXTERNAL_UPTIME_
   assert.equal(defaults.autoIncidentResolveDelayMs, 60000);
   assert.equal(defaults.autoIncidentStyle, 'danger');
   assert.equal(defaults.autoIncidentAllowUnpinAllFallback, false);
+  assert.equal(defaults.incidentSyncEnabled, false);
   assert.equal(defaults.uptimeKumaToken, '');
   assert.equal(defaults.externalUptimeKumaApiKey, '');
   assert.equal(defaults.externalUptimeKumaStatusPageSlug, '');
@@ -174,6 +175,7 @@ test('loadConfig parses AUTO_INCIDENT_*, UPTIME_KUMA_TOKEN, and EXTERNAL_UPTIME_
     AUTO_INCIDENT_INCLUDE_MONITORS: '1,2',
     AUTO_INCIDENT_EXCLUDE_MONITORS: 'Test',
     AUTO_INCIDENT_ALLOW_UNPIN_ALL_FALLBACK: 'true',
+    INCIDENT_SYNC_ENABLED: 'true',
     EXTERNAL_UPTIME_KUMA_URL: 'https://status.example.com///',
     EXTERNAL_UPTIME_KUMA_API_KEY: ' ext-api-key ',
     EXTERNAL_UPTIME_KUMA_TOKEN: ' ext-jwt ',
@@ -187,6 +189,7 @@ test('loadConfig parses AUTO_INCIDENT_*, UPTIME_KUMA_TOKEN, and EXTERNAL_UPTIME_
   assert.deepEqual(custom.autoIncidentIncludeMonitors, ['1', '2']);
   assert.deepEqual(custom.autoIncidentExcludeMonitors, ['Test']);
   assert.equal(custom.autoIncidentAllowUnpinAllFallback, true);
+  assert.equal(custom.incidentSyncEnabled, true);
   assert.equal(custom.externalUptimeKumaUrl, 'https://status.example.com');
   assert.equal(custom.externalUptimeKumaStatusPageSlug, 'general');
   assert.equal(custom.externalUptimeKumaApiKey, 'ext-api-key');

@@ -143,6 +143,7 @@ export function loadConfig(env = process.env) {
     autoIncidentIncludeMonitors: parseCsvList(env.AUTO_INCIDENT_INCLUDE_MONITORS),
     autoIncidentExcludeMonitors: parseCsvList(env.AUTO_INCIDENT_EXCLUDE_MONITORS),
     autoIncidentAllowUnpinAllFallback: parseBoolean(env.AUTO_INCIDENT_ALLOW_UNPIN_ALL_FALLBACK, false),
+    incidentSyncEnabled: parseBoolean(env.INCIDENT_SYNC_ENABLED, false),
     externalUptimeKumaUrl,
     externalUptimeKumaStatusPageSlug: rawExternalSlug || (externalUptimeKumaUrl ? uptimeKumaStatusPageSlug : ''),
     externalUptimeKumaApiKey: String(env.EXTERNAL_UPTIME_KUMA_API_KEY || '').trim(),
