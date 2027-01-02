@@ -66,3 +66,47 @@ test('parseUptimeKumaMetrics returns empty list for empty or invalid input', () 
   assert.deepEqual(parseUptimeKumaMetrics('# just comments\nunknown_metric{a="b"} 1'), []);
   assert.deepEqual(parseUptimeKumaMetrics(null), []);
 });
+
+test('parseUptimeKumaMetrics prefers active series over stale duplicate monitor_id label-set', () => {
+  const buildMetrics = (ratio0) => `
+monitor_uptime_ratio{monitor_id="50",monitor_name="test.home",monitor_type="ping",monitor_url="https://test.home",monitor_hostname="192.168.1.0",monitor_port="null",window="1d"} ${ratio0}
+monitor_uptime_ratio{monitor_id="50",monitor_name="test.home",monitor_type="ping",monitor_url="https://test.home",monitor_hostname="192.168.1.1",monitor_port="null",window="1d"} 0.5289
+monitor_response_time_seconds{monitor_id="50",monitor_name="test.home",monitor_type="ping",monitor_url="https://test.home",monitor_hostname="192.168.1.0",monitor_port="null",window="1d"} 0.0020
+monitor_response_time_seconds{monitor_id="50",monitor_name="test.home",monitor_type="ping",monitor_url="https://test.home",monitor_hostname="192.168.1.1",monitor_port="null",window="1d"} 0.0020
+monitor_response_time{monitor_id="50",monitor_name="test.home",monitor_type="ping",monitor_url="https://test.home",monitor_hostname="192.168.1.0",monitor_port="null"} -1
+monitor_response_time{monitor_id="50",monitor_name="test.home",monitor_type="ping",monitor_url="https://test.home",monitor_hostname="192.168.1.1",monitor_port="null"} 1.21
+monitor_status{monitor_id="50",monitor_name="test.home",monitor_type="ping",monitor_url="https://test.home",monitor_hostname="192.168.1.0",monitor_port="null"} 0
+monitor_status{monitor_id="50",monitor_name="test.home",monitor_type="ping",monitor_url="https://test.home",monitor_hostname="192.168.1.1",monitor_port="null"} 1
+`;
+
+  // 1. Heartbeat tie-breaker selects the DOWN series immediately on first poll
+  const hbMap = new Map([['50', 'DOWN']]);
+  const firstWithHb = parseUptimeKumaMetrics(buildMetrics(0.4986), { heartbeatStatusByMonitorId: hbMap });
+  assert.equal(firstWithHb.length, 1);
+  assert.equal(firstWithHb[0].hostname, '192.168.1.0');
+  assert.equal(firstWithHb[0].status, 'DOWN');
+  assert.equal(firstWithHb[0].responseTimeMs, null);
+
+  // 2. Tracker detects actively changing uptime ratio on 192.168.1.0 even without status-page heartbeat
+  const tracker = new Map();
+  parseUptimeKumaMetrics(buildMetrics(0.4986), { seriesTracker: tracker, nowMs: 1000 });
+  assert.equal(tracker.size, 2);
+
+  const afterChange = parseUptimeKumaMetrics(buildMetrics(0.4951), { seriesTracker: tracker, nowMs: 16000 });
+  assert.equal(afterChange.length, 1);
+  assert.equal(afterChange[0].hostname, '192.168.1.0');
+  assert.equal(afterChange[0].status, 'DOWN');
+  assert.equal(afterChange[0].responseTimeMs, null);
+  assert.equal('seriesKey' in afterChange[0], false);
+  assert.equal('rawResponseTime' in afterChange[0], false);
+
+  // 3. Tracker prunes stale series after Uptime Kuma restart removes old label-set
+  const cleanMetrics = `
+monitor_response_time{monitor_id="50",monitor_name="test.home",monitor_type="ping",monitor_url="https://test.home",monitor_hostname="192.168.1.0",monitor_port="null"} -1
+monitor_status{monitor_id="50",monitor_name="test.home",monitor_type="ping",monitor_url="https://test.home",monitor_hostname="192.168.1.0",monitor_port="null"} 0
+`;
+  const afterRestart = parseUptimeKumaMetrics(cleanMetrics, { seriesTracker: tracker, nowMs: 32000 });
+  assert.equal(afterRestart.length, 1);
+  assert.equal(afterRestart[0].hostname, '192.168.1.0');
+  assert.equal(tracker.size, 1);
+});

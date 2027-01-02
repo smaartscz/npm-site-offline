@@ -292,6 +292,7 @@ test('admin-ui: distinguishes duplicate monitor names by source, group, and uniq
   const dupMetrics = `
 monitor_status{monitor_id="1",monitor_name="Jellyfin",monitor_type="http",monitor_url="https://jellyfin.domena.cz/health",monitor_hostname="null",monitor_port="null"} 0
 monitor_status{monitor_id="3",monitor_name="Jellyfin",monitor_type="port",monitor_url="null",monitor_hostname="192.168.1.50",monitor_port="8096"} 0
+monitor_status{monitor_id="50",monitor_name="test.home",monitor_type="ping",monitor_url="https://test.home",monitor_hostname="192.168.1.0",monitor_port="null"} 0
 `;
   const mockKuma = http.createServer((req, res) => {
     if (req.url === '/metrics') {
@@ -386,12 +387,13 @@ monitor_status{monitor_id="3",monitor_name="Jellyfin",monitor_type="port",monito
     assert.match(html, /Zdroj \/ Cíl/);
 
     const state = await (await fetch(`${baseUrl}/api/admin/state`)).json();
-    assert.equal(state.monitors.length, 2);
+    assert.equal(state.monitors.length, 3);
     assert.deepEqual(
       state.monitors.map((m) => [m.id, m.type, m.target, m.group]),
       [
         ['1', 'http', 'https://jellyfin.domena.cz/health', 'Veřejné'],
         ['3', 'port', '192.168.1.50:8096', 'LAN'],
+        ['50', 'ping', '192.168.1.0', ''],
       ]
     );
 
@@ -402,7 +404,7 @@ monitor_status{monitor_id="3",monitor_name="Jellyfin",monitor_type="port",monito
     assert.deepEqual(
       posts.map((p) => [p.target, p.payload.title]),
       [
-        ['local', 'Výpadek 2 služeb'],
+        ['local', 'Výpadek 3 služeb'],
         ['external', 'Výpadek služby Jellyfin'],
       ]
     );
