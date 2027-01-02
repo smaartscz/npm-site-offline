@@ -160,17 +160,61 @@ const SUPPORTED_METRICS = new Set([
   'monitor_response_time',
   'monitor_cert_days_remaining',
   'monitor_cert_is_valid',
+  'monitor_uptime_ratio',
+  'monitor_response_time_seconds',
 ]);
+
+function selectActiveSeries(candidates, { seriesTracker, heartbeatStatusByMonitorId }) {
+  if (candidates.length === 1) {
+    return candidates[0];
+  }
+
+  let pool = candidates;
+  const monId = candidates[0]?.id;
+  if (monId && heartbeatStatusByMonitorId && typeof heartbeatStatusByMonitorId.get === 'function') {
+    const hbStatus = heartbeatStatusByMonitorId.get(String(monId));
+    if (hbStatus) {
+      const matched = pool.filter((s) => s.status === hbStatus);
+      if (matched.length > 0) {
+        pool = matched;
+      }
+    }
+  }
+
+  if (seriesTracker && pool.length > 1) {
+    let best = null;
+    let bestChangedMs = 0;
+    for (const candidate of pool) {
+      const tracked = seriesTracker.get(candidate.seriesKey);
+      const changedMs = tracked?.lastChangedMs ?? 0;
+      if (changedMs > 0 && changedMs >= bestChangedMs) {
+        bestChangedMs = changedMs;
+        best = candidate;
+      }
+    }
+    if (best) {
+      return best;
+    }
+  }
+
+  return pool[pool.length - 1];
+}
 
 /**
  * Parses Prometheus text exposition output from Uptime Kuma's `/metrics` endpoint.
+ * When `seriesTracker` is supplied, duplicate label-sets for the same `monitor_id`
+ * (left behind by Uptime Kuma's `prom-client` after editing a monitor) are resolved
+ * in favor of the actively changing series (or latest heartbeat status if provided).
  */
-export function parseUptimeKumaMetrics(text) {
+export function parseUptimeKumaMetrics(
+  text,
+  { seriesTracker = null, nowMs = Date.now(), heartbeatStatusByMonitorId = null } = {}
+) {
   if (typeof text !== 'string' || !text.trim()) {
     return [];
   }
 
-  const monitorsByKey = new Map();
+  const seriesByKey = new Map();
 
   for (const line of text.split(/\r?\n/)) {
     const sample = parseMetricLine(line);
@@ -184,13 +228,14 @@ export function parseUptimeKumaMetrics(text) {
     const rawHostname = normalizeMonitorHostname(labels.monitor_hostname);
     const port = cleanLabelValue(labels.monitor_port);
 
-    const key = id
-      ? `id:${id}`
+    const seriesKey = id
+      ? `id:${id}|${name ?? ''}|${type ?? ''}|${url ?? ''}|${rawHostname ?? ''}|${port ?? ''}`
       : `composite:${name ?? ''}|${type ?? ''}|${url ?? ''}|${rawHostname ?? ''}|${port ?? ''}`;
 
-    let monitor = monitorsByKey.get(key);
-    if (!monitor) {
-      monitor = {
+    let series = seriesByKey.get(seriesKey);
+    if (!series) {
+      series = {
+        seriesKey,
         id,
         name: name ?? id ?? 'Bez názvu',
         type,
@@ -203,31 +248,102 @@ export function parseUptimeKumaMetrics(text) {
         responseTimeMs: null,
         certDaysRemaining: null,
         certIsValid: null,
+        rawResponseTime: null,
+        uptimeRatio1d: null,
+        responseTimeSeconds1d: null,
+        hasCoreMetric: false,
       };
-      monitorsByKey.set(key, monitor);
-    } else {
-      if (!monitor.id && id) monitor.id = id;
-      if (!monitor.type && type) monitor.type = type;
-      if (!monitor.url && url) {
-        monitor.url = url;
-        monitor.urlHostname = extractUrlHostname(url);
-      }
-      if (!monitor.hostname && rawHostname) monitor.hostname = rawHostname;
-      if (!monitor.port && port) monitor.port = port;
-      if (monitor.name === 'Bez názvu' && name) monitor.name = name;
+      seriesByKey.set(seriesKey, series);
     }
 
     if (sample.name === 'monitor_status') {
-      monitor.statusCode = value;
-      monitor.status = STATUS_MAP[value] ?? null;
+      series.statusCode = value;
+      series.status = STATUS_MAP[value] ?? null;
+      series.hasCoreMetric = true;
     } else if (sample.name === 'monitor_response_time') {
-      monitor.responseTimeMs = value >= 0 ? Math.round(value) : null;
+      series.rawResponseTime = value;
+      series.responseTimeMs = value >= 0 ? Math.round(value) : null;
+      series.hasCoreMetric = true;
     } else if (sample.name === 'monitor_cert_days_remaining') {
-      monitor.certDaysRemaining = Math.floor(value);
+      series.certDaysRemaining = Math.floor(value);
+      series.hasCoreMetric = true;
     } else if (sample.name === 'monitor_cert_is_valid') {
-      monitor.certIsValid = value === 1;
+      series.certIsValid = value === 1;
+      series.hasCoreMetric = true;
+    } else if (sample.name === 'monitor_uptime_ratio') {
+      if (labels.window === '1d' || series.uptimeRatio1d === null) {
+        series.uptimeRatio1d = value;
+      }
+    } else if (sample.name === 'monitor_response_time_seconds') {
+      if (labels.window === '1d' || series.responseTimeSeconds1d === null) {
+        series.responseTimeSeconds1d = value;
+      }
     }
   }
 
-  return Array.from(monitorsByKey.values());
+  const allSeries = Array.from(seriesByKey.values()).filter((s) => s.hasCoreMetric);
+
+  if (seriesTracker) {
+    const seenSeriesKeys = new Set();
+    for (const s of allSeries) {
+      seenSeriesKeys.add(s.seriesKey);
+      const fingerprint = JSON.stringify([
+        s.statusCode,
+        s.rawResponseTime,
+        s.uptimeRatio1d,
+        s.responseTimeSeconds1d,
+      ]);
+      const prev = seriesTracker.get(s.seriesKey);
+      if (!prev) {
+        seriesTracker.set(s.seriesKey, {
+          fingerprint,
+          lastChangedMs: 0,
+          firstSeenMs: nowMs,
+        });
+      } else if (prev.fingerprint !== fingerprint) {
+        seriesTracker.set(s.seriesKey, {
+          fingerprint,
+          lastChangedMs: nowMs,
+          firstSeenMs: prev.firstSeenMs,
+        });
+      }
+    }
+    for (const existingKey of Array.from(seriesTracker.keys())) {
+      if (!seenSeriesKeys.has(existingKey)) {
+        seriesTracker.delete(existingKey);
+      }
+    }
+  }
+
+  const groupsByMonitorKey = new Map();
+  for (const s of allSeries) {
+    const monitorKey = s.id ? `id:${s.id}` : s.seriesKey;
+    let group = groupsByMonitorKey.get(monitorKey);
+    if (!group) {
+      group = [];
+      groupsByMonitorKey.set(monitorKey, group);
+    }
+    group.push(s);
+  }
+
+  const result = [];
+  for (const candidates of groupsByMonitorKey.values()) {
+    const chosen = selectActiveSeries(candidates, { seriesTracker, heartbeatStatusByMonitorId });
+    result.push({
+      id: chosen.id,
+      name: chosen.name,
+      type: chosen.type,
+      url: chosen.url,
+      urlHostname: chosen.urlHostname,
+      hostname: chosen.hostname,
+      port: chosen.port,
+      statusCode: chosen.statusCode,
+      status: chosen.status,
+      responseTimeMs: chosen.responseTimeMs,
+      certDaysRemaining: chosen.certDaysRemaining,
+      certIsValid: chosen.certIsValid,
+    });
+  }
+
+  return result;
 }

@@ -76,6 +76,23 @@ function resolveTestTargetConfig(targetName, effectiveConfig, overrides = {}) {
   };
 }
 
+const HOST_FIRST_MONITOR_TYPES = new Set([
+  'ping',
+  'port',
+  'dns',
+  'mqtt',
+  'steam',
+  'gamedig',
+  'sqlserver',
+  'postgres',
+  'mysql',
+  'mongodb',
+  'radius',
+  'redis',
+  'tailscale-ping',
+  'snmp',
+]);
+
 function buildMonitorsList(snapshot) {
   const monitors = Array.isArray(snapshot?.monitors) ? snapshot.monitors : [];
   return monitors
@@ -101,11 +118,10 @@ function buildMonitorsList(snapshot) {
           ? snapshot.statusPageGroupByMonitorId.get(groupKey)
           : '';
       const port = mon.port || '';
-      const target = mon.url
-        ? mon.url
-        : mon.hostname && port
-          ? `${mon.hostname}:${port}`
-          : mon.hostname || '';
+      const hostTarget = mon.hostname && port ? `${mon.hostname}:${port}` : mon.hostname || '';
+      const target = HOST_FIRST_MONITOR_TYPES.has(mon.type)
+        ? (hostTarget || mon.url || '')
+        : (mon.url || hostTarget || '');
 
       return {
         id: idStr,

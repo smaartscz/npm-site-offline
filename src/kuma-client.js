@@ -204,6 +204,7 @@ export function createKumaClient(
   let timer = null;
   let started = false;
   let inFlight = null;
+  const metricsSeriesTracker = new Map();
 
   function recordFallbackHeartbeats(monitors, nowMs) {
     const isoTime = new Date(nowMs).toISOString();
@@ -331,8 +332,21 @@ export function createKumaClient(
         }
 
         const body = await response.text();
-        const monitors = parseUptimeKumaMetrics(body);
         const nowMs = Date.now();
+        const heartbeatStatusByMonitorId = new Map();
+        for (const [monId, list] of state.heartbeatsByMonitorId.entries()) {
+          if (Array.isArray(list) && list.length > 0) {
+            const latestStatus = list[list.length - 1]?.status;
+            if (latestStatus && latestStatus !== 'UNKNOWN') {
+              heartbeatStatusByMonitorId.set(String(monId), latestStatus);
+            }
+          }
+        }
+        const monitors = parseUptimeKumaMetrics(body, {
+          seriesTracker: metricsSeriesTracker,
+          nowMs,
+          heartbeatStatusByMonitorId,
+        });
 
         state.monitors = monitors;
         state.lastSuccessMs = nowMs;
@@ -460,6 +474,9 @@ export function createKumaClient(
       state.statusPageMonitorIdByName = new Map();
       state.statusPageGroupByMonitorId = new Map();
       state.lastStatusPageError = null;
+    }
+    if (prevBaseUrl !== baseUrl) {
+      metricsSeriesTracker.clear();
     }
     if (prevBaseUrl !== baseUrl && !configured) {
       state.monitors = [];
