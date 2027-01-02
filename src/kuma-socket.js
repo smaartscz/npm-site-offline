@@ -187,24 +187,53 @@ export function createKumaSocketClient({ ioImpl = io, logger = console } = {}) {
   async function resolveIncident(target, incidentId, incident) {
     return withAuthenticatedSocket(target, async (socket, timeoutMs) => {
       if (incidentId !== undefined && incidentId !== null) {
+        let editSucceeded = false;
+        let editedIncident = null;
+
+        if (incident && typeof incident.title === 'string' && typeof incident.content === 'string') {
+          try {
+            const payload = {
+              title: incident.title,
+              content: incident.content,
+              style: incident.style || 'danger',
+              pin: false,
+            };
+            const res = await emitWithAck(socket, 'editIncident', [target.slug, incidentId, payload], timeoutMs);
+            if (res?.ok) {
+              editSucceeded = true;
+              editedIncident = res.incident ?? null;
+            } else {
+              logger.warn?.(
+                `editIncident (${target.name}/${target.slug}, id=${incidentId}) neuspělo: ${res?.msg || 'neznámá chyba'}`
+              );
+            }
+          } catch (err) {
+            logger.warn?.(
+              `editIncident (${target.name}/${target.slug}, id=${incidentId}) selhalo: ${err?.message || err}`
+            );
+          }
+        }
+
+        const resolveTimeoutMs = Math.min(timeoutMs, 5000);
         try {
-          const payload = {
-            title: incident.title,
-            content: incident.content,
-            style: incident.style || 'danger',
-            pin: false,
-          };
-          const res = await emitWithAck(socket, 'editIncident', [target.slug, incidentId, payload], timeoutMs);
+          const res = await emitWithAck(socket, 'resolveIncident', [target.slug, incidentId], resolveTimeoutMs);
           if (res?.ok) {
-            return { method: 'editIncident', incident: res.incident ?? null };
+            return {
+              method: 'resolveIncident',
+              incident: res.incident ?? editedIncident ?? null,
+            };
           }
           logger.warn?.(
-            `editIncident (${target.name}/${target.slug}, id=${incidentId}) neuspělo: ${res?.msg || 'neznámá chyba'}`
+            `resolveIncident (${target.name}/${target.slug}, id=${incidentId}) neuspělo: ${res?.msg || 'neznámá chyba'}`
           );
         } catch (err) {
           logger.warn?.(
-            `editIncident (${target.name}/${target.slug}, id=${incidentId}) selhalo: ${err?.message || err}`
+            `resolveIncident (${target.name}/${target.slug}, id=${incidentId}) selhalo: ${err?.message || err}`
           );
+        }
+
+        if (editSucceeded) {
+          return { method: 'editIncident', incident: editedIncident };
         }
       }
 
@@ -217,7 +246,7 @@ export function createKumaSocketClient({ ioImpl = io, logger = console } = {}) {
       }
 
       throw new Error(
-        `Nepodařilo se cíleně odepnout incident id=${incidentId} na ${target.name}/${target.slug} (ochrana ručních incidentů).`
+        `Nepodařilo se cíleně vyřešit/odepnout incident id=${incidentId} na ${target.name}/${target.slug} (ochrana ručních incidentů).`
       );
     });
   }
