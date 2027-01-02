@@ -74,21 +74,27 @@ function parseStatusPagePayload(payload) {
   const incident = incidents[0] ?? null;
   const maintenances = normalizeMaintenances(payload?.maintenanceList);
   const statusPageMonitorIdByName = new Map();
+  const statusPageGroupByMonitorId = new Map();
 
   if (Array.isArray(payload?.publicGroupList)) {
     for (const group of payload.publicGroupList) {
+      const groupName = typeof group?.name === 'string' ? group.name.trim() : '';
       if (!Array.isArray(group?.monitorList)) continue;
       for (const mon of group.monitorList) {
         if (!mon || mon.id === undefined || mon.id === null) continue;
+        const monId = String(mon.id);
+        if (groupName) {
+          statusPageGroupByMonitorId.set(monId, groupName);
+        }
         const name = typeof mon.name === 'string' ? mon.name.trim().toLowerCase() : '';
         if (name) {
-          statusPageMonitorIdByName.set(name, String(mon.id));
+          statusPageMonitorIdByName.set(name, monId);
         }
       }
     }
   }
 
-  return { incident, incidents, maintenances, statusPageMonitorIdByName };
+  return { incident, incidents, maintenances, statusPageMonitorIdByName, statusPageGroupByMonitorId };
 }
 
 function parseHeartbeatPayload(payload) {
@@ -167,6 +173,7 @@ export function createKumaClient(
     heartbeatsByMonitorId: new Map(),
     uptime24hByMonitorId: new Map(),
     statusPageMonitorIdByName: new Map(),
+    statusPageGroupByMonitorId: new Map(),
     fallbackHeartbeatsByKey: new Map(),
     lastStatusPageError: null,
   };
@@ -251,6 +258,7 @@ export function createKumaClient(
           state.incidents = parsed.incidents;
           state.maintenances = parsed.maintenances;
           state.statusPageMonitorIdByName = parsed.statusPageMonitorIdByName;
+          state.statusPageGroupByMonitorId = parsed.statusPageGroupByMonitorId;
           pageLoaded = true;
         } catch (err) {
           errors.push(`status-page JSON: ${err.message}`);
@@ -392,6 +400,7 @@ export function createKumaClient(
       heartbeatsByMonitorId: state.heartbeatsByMonitorId,
       uptime24hByMonitorId: state.uptime24hByMonitorId,
       statusPageMonitorIdByName: state.statusPageMonitorIdByName,
+      statusPageGroupByMonitorId: state.statusPageGroupByMonitorId,
       fallbackHeartbeatsByKey: state.fallbackHeartbeatsByKey,
       lastSuccessAt: state.lastSuccessAt,
       lastAttemptAt: state.lastAttemptAt,
@@ -449,6 +458,7 @@ export function createKumaClient(
       state.heartbeatsByMonitorId = new Map();
       state.uptime24hByMonitorId = new Map();
       state.statusPageMonitorIdByName = new Map();
+      state.statusPageGroupByMonitorId = new Map();
       state.lastStatusPageError = null;
     }
     if (prevBaseUrl !== baseUrl && !configured) {

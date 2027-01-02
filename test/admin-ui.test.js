@@ -285,3 +285,129 @@ test('admin-ui: serves WebGUI, redacts secrets, persists & hot-reloads settings 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('admin-ui: distinguishes duplicate monitor names by source, group, and unique ID', async () => {
+  const dupMetrics = `
+monitor_status{monitor_id="1",monitor_name="Jellyfin",monitor_type="http",monitor_url="https://jellyfin.domena.cz/health",monitor_hostname="null",monitor_port="null"} 0
+monitor_status{monitor_id="3",monitor_name="Jellyfin",monitor_type="port",monitor_url="null",monitor_hostname="192.168.1.50",monitor_port="8096"} 0
+`;
+  const mockKuma = http.createServer((req, res) => {
+    if (req.url === '/metrics') {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end(dupMetrics);
+      return;
+    }
+    if (req.url === '/api/status-page/general') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          incidents: [],
+          maintenanceList: [],
+          publicGroupList: [
+            { id: 1, name: 'Veřejné', monitorList: [{ id: 1, name: 'Jellyfin' }] },
+            { id: 2, name: 'LAN', monitorList: [{ id: 3, name: 'Jellyfin' }] },
+          ],
+        })
+      );
+      return;
+    }
+    if (req.url === '/api/status-page/heartbeat/general') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ heartbeatList: {}, uptimeList: {} }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  const kumaUrl = await listen(mockKuma);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nso-admin-dup-'));
+  const settingsPath = path.join(tmpDir, 'settings.json');
+  const baseConfig = loadConfig({
+    UPTIME_KUMA_URL: kumaUrl,
+    UPTIME_KUMA_STATUS_PAGE_SLUG: 'general',
+    EXTERNAL_UPTIME_KUMA_URL: kumaUrl,
+    EXTERNAL_UPTIME_KUMA_STATUS_PAGE_SLUG: 'general',
+    AUTO_INCIDENT_ENABLED: 'true',
+    AUTO_INCIDENT_DELAY_MS: '5000',
+    EXTERNAL_AUTO_INCIDENT_INCLUDE_MONITORS: '1',
+    ENABLE_ADMIN_UI: 'true',
+    DATA_DIR: tmpDir,
+    SETTINGS_PATH: settingsPath,
+  });
+
+  const posts = [];
+  const fakeSocketClient = {
+    async postIncident(target, payload) {
+      posts.push({ target: target.name, payload });
+      return { id: target.name === 'local' ? 1 : 2 };
+    },
+    async resolveIncident() {
+      return { method: 'editIncident', incident: null };
+    },
+    async testConnection() {
+      return { ok: true };
+    },
+  };
+
+  const autoIncidentManager = createAutoIncidentManager(baseConfig, {
+    socketClient: fakeSocketClient,
+    logger: silentLogger,
+  });
+  const kumaClient = createKumaClient(baseConfig, { logger: silentLogger });
+  await kumaClient.refresh();
+
+  const adminController = createAdminController({
+    baseConfig,
+    getConfig: () => baseConfig,
+    getSavedSettings: () => ({}),
+    getServicesMap: () => ({ hosts: {} }),
+    onConfigUpdated() {},
+    kumaClient,
+    autoIncidentManager,
+    socketClient: fakeSocketClient,
+    logger: silentLogger,
+  });
+
+  const server = createAppServer({
+    config: baseConfig,
+    getConfig: () => baseConfig,
+    kumaClient,
+    autoIncidentManager,
+    adminController,
+    getServicesMap: () => ({ hosts: {} }),
+  });
+  const baseUrl = await listen(server);
+
+  try {
+    const html = await (await fetch(`${baseUrl}/admin`)).text();
+    assert.match(html, /Zdroj \/ Cíl/);
+
+    const state = await (await fetch(`${baseUrl}/api/admin/state`)).json();
+    assert.equal(state.monitors.length, 2);
+    assert.deepEqual(
+      state.monitors.map((m) => [m.id, m.type, m.target, m.group]),
+      [
+        ['1', 'http', 'https://jellyfin.domena.cz/health', 'Veřejné'],
+        ['3', 'port', '192.168.1.50:8096', 'LAN'],
+      ]
+    );
+
+    // Selecting by ID "1" only reports id=1 to external, not id=3
+    const monitors = kumaClient.getSnapshot().monitors;
+    await autoIncidentManager.evaluate(monitors, 10000);
+    await autoIncidentManager.evaluate(monitors, 15000);
+    assert.deepEqual(
+      posts.map((p) => [p.target, p.payload.title]),
+      [
+        ['local', 'Výpadek 2 služeb'],
+        ['external', 'Výpadek služby Jellyfin'],
+      ]
+    );
+  } finally {
+    kumaClient.stop();
+    await close(server);
+    await close(mockKuma);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

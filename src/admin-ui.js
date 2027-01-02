@@ -573,6 +573,33 @@ export function renderAdminHtml({ initialState }) {
       color: var(--info-text);
     }
 
+    .pill-subtle {
+      font-weight: 600;
+      font-size: 0.72rem;
+      padding: 0.1rem 0.45rem;
+    }
+
+    .source-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      min-inline-size: 10rem;
+    }
+
+    .source-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem;
+      align-items: center;
+    }
+
+    .target-text {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      word-break: break-all;
+    }
+
     .test-result {
       border-radius: 0.5rem;
       padding: 0.65rem 0.8rem;
@@ -739,8 +766,8 @@ export function renderAdminHtml({ initialState }) {
             <search>
               <div class="search-bar">
                 <div class="field">
-                  <label for="monitor-search">Hledat monitor (název nebo ID)</label>
-                  <input type="search" id="monitor-search" placeholder="Jellyfin, Headscale, test.home…">
+                  <label for="monitor-search">Hledat monitor (název, URL, hostname, skupina, typ nebo ID)</label>
+                  <input type="search" id="monitor-search" placeholder="Jellyfin, 192.168, Most, port, 12…">
                 </div>
                 <div class="field narrow">
                   <label for="monitor-status-filter">Stav</label>
@@ -762,6 +789,7 @@ export function renderAdminHtml({ initialState }) {
                 <thead>
                   <tr>
                     <th scope="col">Monitor</th>
+                    <th scope="col">Zdroj / Cíl</th>
                     <th scope="col">ID</th>
                     <th scope="col">Stav</th>
                     <th scope="col">Odezva</th>
@@ -1095,13 +1123,7 @@ export function renderAdminHtml({ initialState }) {
       }
 
       function getMonitorKey(mon) {
-        return mon.name || mon.id;
-      }
-
-      function matchTokenToMonitor(token, monitors) {
-        const norm = String(token || '').trim().toLowerCase();
-        if (!norm) return null;
-        return monitors.find((m) => (m.id && String(m.id).trim().toLowerCase() === norm) || (m.name && m.name.trim().toLowerCase() === norm)) || null;
+        return mon.id ? String(mon.id) : mon.name;
       }
 
       function deriveSelection(includeList, excludeList, monitors) {
@@ -1112,9 +1134,20 @@ export function renderAdminHtml({ initialState }) {
         const selected = new Set();
         const extra = [];
         for (const raw of source) {
-          const matched = matchTokenToMonitor(raw, monitors);
-          if (matched) selected.add(getMonitorKey(matched));
-          else if (String(raw).trim()) extra.push(String(raw).trim());
+          const token = String(raw || '').trim();
+          if (!token) continue;
+          const byId = monitors.find((m) => m.id && String(m.id).trim() === token);
+          if (byId) {
+            selected.add(getMonitorKey(byId));
+            continue;
+          }
+          const norm = token.toLowerCase();
+          const byName = monitors.filter((m) => m.name && m.name.trim().toLowerCase() === norm);
+          if (byName.length > 0) {
+            for (const m of byName) selected.add(getMonitorKey(m));
+          } else {
+            extra.push(token);
+          }
         }
         return { mode, selected, extra };
       }
@@ -1254,9 +1287,8 @@ export function renderAdminHtml({ initialState }) {
         return monitors.filter((m) => {
           if (st && m.status !== st) return false;
           if (!q) return true;
-          return (
-            String(m.name || '').toLowerCase().includes(q) ||
-            String(m.id || '').toLowerCase().includes(q)
+          return [m.name, m.id, m.target, m.url, m.hostname, m.type, m.group].some((val) =>
+            String(val || '').toLowerCase().includes(q)
           );
         });
       }
@@ -1280,7 +1312,7 @@ export function renderAdminHtml({ initialState }) {
           tbody.appendChild(
             el('tr', {}, [
               el('td', {
-                colSpan: 6,
+                colSpan: 7,
                 className: 'empty-row',
                 text: total === 0
                   ? 'Zatím nejsou načteny žádné monitory z /metrics.'
@@ -1315,9 +1347,27 @@ export function renderAdminHtml({ initialState }) {
             else externalSelected.delete(key);
           });
 
+          const sourceMeta = [];
+          if (mon.type) {
+            sourceMeta.push(el('span', { className: 'pill pill-subtle', text: mon.type }));
+          }
+          if (mon.group) {
+            sourceMeta.push(el('span', { className: 'pill pill-subtle', 'data-status': 'MAINTENANCE', text: mon.group }));
+          }
+          const sourceChildren = [];
+          if (sourceMeta.length > 0) {
+            sourceChildren.push(el('div', { className: 'source-meta' }, sourceMeta));
+          }
+          sourceChildren.push(
+            el('span', { className: 'target-text', text: mon.target || '—' })
+          );
+
           tbody.appendChild(
             el('tr', {}, [
               el('th', { scope: 'row', text: mon.name }),
+              el('td', { 'data-label': 'Zdroj / Cíl' }, [
+                el('div', { className: 'source-cell' }, sourceChildren),
+              ]),
               el('td', { 'data-label': 'ID', text: mon.id || '—' }),
               el('td', { 'data-label': 'Stav' }, [
                 el('span', { className: 'pill', 'data-status': mon.status, text: mon.status }),

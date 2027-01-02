@@ -83,11 +83,29 @@ function buildMonitorsList(snapshot) {
       const idStr = mon.id !== null && mon.id !== undefined ? String(mon.id) : '';
       const lowerName = typeof mon.name === 'string' ? mon.name.trim().toLowerCase() : '';
       const mappedId = snapshot?.statusPageMonitorIdByName?.get(lowerName);
-      const uptimeKey = mappedId ?? idStr;
+      const uptimeKey =
+        idStr && snapshot?.uptime24hByMonitorId?.has(idStr)
+          ? idStr
+          : (mappedId ?? idStr);
       const uptime24h =
         uptimeKey && snapshot?.uptime24hByMonitorId?.has(uptimeKey)
           ? snapshot.uptime24hByMonitorId.get(uptimeKey)
           : null;
+
+      const groupKey =
+        idStr && snapshot?.statusPageGroupByMonitorId?.has(idStr)
+          ? idStr
+          : (mappedId ?? idStr);
+      const group =
+        groupKey && snapshot?.statusPageGroupByMonitorId?.has(groupKey)
+          ? snapshot.statusPageGroupByMonitorId.get(groupKey)
+          : '';
+      const port = mon.port || '';
+      const target = mon.url
+        ? mon.url
+        : mon.hostname && port
+          ? `${mon.hostname}:${port}`
+          : mon.hostname || '';
 
       return {
         id: idStr,
@@ -98,10 +116,20 @@ function buildMonitorsList(snapshot) {
         responseTimeMs: typeof mon.responseTimeMs === 'number' ? mon.responseTimeMs : null,
         url: mon.url || '',
         hostname: mon.hostname || '',
+        port,
+        target,
+        group,
         uptime24h,
       };
     })
-    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'cs'));
+    .sort((a, b) => {
+      const byName = String(a.name).localeCompare(String(b.name), 'cs');
+      if (byName !== 0) return byName;
+      const aNum = /^\d+$/.test(a.id) ? Number(a.id) : NaN;
+      const bNum = /^\d+$/.test(b.id) ? Number(b.id) : NaN;
+      if (Number.isFinite(aNum) && Number.isFinite(bNum)) return aNum - bNum;
+      return String(a.id).localeCompare(String(b.id), 'cs');
+    });
 }
 
 export function createAdminController({
