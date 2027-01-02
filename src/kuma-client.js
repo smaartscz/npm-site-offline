@@ -142,20 +142,19 @@ export function createKumaClient(
   config,
   { fetchImpl = fetch, logger = console, onMetricsSuccess = null, onStatusPageSuccess = null } = {}
 ) {
-  const baseUrl = config.uptimeKumaUrl ? config.uptimeKumaUrl.replace(/\/+$/, '') : '';
-  const configured = Boolean(baseUrl);
-  const metricsUrl = configured ? `${baseUrl}/metrics` : null;
-  const slug = typeof config.uptimeKumaStatusPageSlug === 'string' ? config.uptimeKumaStatusPageSlug.trim() : '';
-  const statusPageConfigured = configured && Boolean(slug);
-  const statusPageUrl = statusPageConfigured ? `${baseUrl}/api/status-page/${encodeURIComponent(slug)}` : null;
-  const heartbeatUrl = statusPageConfigured
-    ? `${baseUrl}/api/status-page/heartbeat/${encodeURIComponent(slug)}`
-    : null;
-  const authHeader = buildAuthHeader(config);
+  let currentConfig = config;
+  let baseUrl = '';
+  let configured = false;
+  let metricsUrl = null;
+  let slug = '';
+  let statusPageConfigured = false;
+  let statusPageUrl = null;
+  let heartbeatUrl = null;
+  let authHeader = null;
 
   const state = {
-    configured,
-    statusPageConfigured,
+    configured: false,
+    statusPageConfigured: false,
     monitors: [],
     lastSuccessAt: null,
     lastSuccessMs: null,
@@ -172,7 +171,31 @@ export function createKumaClient(
     lastStatusPageError: null,
   };
 
+  function applyConfig(nextConfig) {
+    currentConfig = nextConfig;
+    baseUrl = currentConfig.uptimeKumaUrl ? currentConfig.uptimeKumaUrl.replace(/\/+$/, '') : '';
+    configured = Boolean(baseUrl);
+    metricsUrl = configured ? `${baseUrl}/metrics` : null;
+    slug =
+      typeof currentConfig.uptimeKumaStatusPageSlug === 'string'
+        ? currentConfig.uptimeKumaStatusPageSlug.trim()
+        : '';
+    statusPageConfigured = configured && Boolean(slug);
+    statusPageUrl = statusPageConfigured
+      ? `${baseUrl}/api/status-page/${encodeURIComponent(slug)}`
+      : null;
+    heartbeatUrl = statusPageConfigured
+      ? `${baseUrl}/api/status-page/heartbeat/${encodeURIComponent(slug)}`
+      : null;
+    authHeader = buildAuthHeader(currentConfig);
+    state.configured = configured;
+    state.statusPageConfigured = statusPageConfigured;
+  }
+
+  applyConfig(config);
+
   let timer = null;
+  let started = false;
   let inFlight = null;
 
   function recordFallbackHeartbeats(monitors, nowMs) {
@@ -207,12 +230,12 @@ export function createKumaClient(
       fetchImpl(statusPageUrl, {
         method: 'GET',
         headers: jsonHeaders,
-        signal: AbortSignal.timeout(config.uptimeKumaTimeoutMs),
+        signal: AbortSignal.timeout(currentConfig.uptimeKumaTimeoutMs),
       }),
       fetchImpl(heartbeatUrl, {
         method: 'GET',
         headers: jsonHeaders,
-        signal: AbortSignal.timeout(config.uptimeKumaTimeoutMs),
+        signal: AbortSignal.timeout(currentConfig.uptimeKumaTimeoutMs),
       }),
     ]);
 
@@ -292,7 +315,7 @@ export function createKumaClient(
         const response = await fetchImpl(metricsUrl, {
           method: 'GET',
           headers,
-          signal: AbortSignal.timeout(config.uptimeKumaTimeoutMs),
+          signal: AbortSignal.timeout(currentConfig.uptimeKumaTimeoutMs),
         });
 
         if (!response.ok) {
@@ -321,7 +344,7 @@ export function createKumaClient(
       } catch (err) {
         state.consecutiveFailures += 1;
         const message = err?.name === 'TimeoutError'
-          ? `Timeout po ${config.uptimeKumaTimeoutMs} ms`
+          ? `Timeout po ${currentConfig.uptimeKumaTimeoutMs} ms`
           : (err?.message || 'Neznámá chyba při dotazu na Uptime Kuma');
         state.lastError = message;
 
@@ -354,7 +377,7 @@ export function createKumaClient(
     const ageMs = state.lastSuccessMs === null ? null : Math.max(0, nowMs - state.lastSuccessMs);
     const isStale = state.lastSuccessMs === null
       ? state.consecutiveFailures > 0
-      : ageMs > config.cacheStaleAfterMs;
+      : ageMs > currentConfig.cacheStaleAfterMs;
     const monitoringAvailable = state.configured
       && state.lastSuccessMs !== null
       && !(state.consecutiveFailures > 0 && isStale);
@@ -381,7 +404,22 @@ export function createKumaClient(
     };
   }
 
+  function schedulePolling() {
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+    if (!started || !configured) return;
+    timer = setInterval(() => {
+      void refresh();
+    }, currentConfig.pollIntervalMs);
+    if (typeof timer.unref === 'function') {
+      timer.unref();
+    }
+  }
+
   function start() {
+    started = true;
     if (!configured) {
       logger.warn?.('UPTIME_KUMA_URL není nastaveno — chybová stránka poběží ve fallback režimu bez monitoringu.');
       return;
@@ -389,18 +427,41 @@ export function createKumaClient(
     if (timer) return;
 
     void refresh();
-    timer = setInterval(() => {
-      void refresh();
-    }, config.pollIntervalMs);
-    if (typeof timer.unref === 'function') {
-      timer.unref();
-    }
+    schedulePolling();
   }
 
   function stop() {
+    started = false;
     if (timer) {
       clearInterval(timer);
       timer = null;
+    }
+  }
+
+  function reconfigure(nextConfig) {
+    const prevBaseUrl = baseUrl;
+    const prevSlug = slug;
+    applyConfig(nextConfig);
+    if (!statusPageConfigured) {
+      state.incident = null;
+      state.incidents = [];
+      state.maintenances = [];
+      state.heartbeatsByMonitorId = new Map();
+      state.uptime24hByMonitorId = new Map();
+      state.statusPageMonitorIdByName = new Map();
+      state.lastStatusPageError = null;
+    }
+    if (prevBaseUrl !== baseUrl && !configured) {
+      state.monitors = [];
+      state.lastError = null;
+    } else if (prevSlug !== slug && statusPageConfigured) {
+      state.incident = null;
+      state.incidents = [];
+      state.maintenances = [];
+    }
+    schedulePolling();
+    if (configured) {
+      void refresh();
     }
   }
 
@@ -409,5 +470,6 @@ export function createKumaClient(
     getSnapshot,
     start,
     stop,
+    reconfigure,
   };
 }

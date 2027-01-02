@@ -107,32 +107,60 @@ function buildIncidentPayload({ qualifiedDown, config }) {
  * after sustained outages. Each target tracks its own filters and incident lifecycle.
  */
 export function createAutoIncidentManager(config, { socketClient, logger = console } = {}) {
-  const targets = buildTargets(config);
-  const enabled = Boolean(config.autoIncidentEnabled) && targets.length > 0 && Boolean(socketClient);
+  let currentConfig = config;
+  let targets = [];
+  let enabled = false;
 
   const downSinceMap = new Map();
   const managedLocalIncidentIds = new Set();
-  const targetStates = new Map(
-    targets.map((target) => [
-      target.name,
-      {
-        incidentId: null,
-        activeIncident: null, // { signature, title, content, style, startedAtMs }
-        recoveredSinceMs: null,
-        lastError: null,
-      },
-    ])
-  );
+  const targetStates = new Map();
+  const targetEndpoints = new Map();
   let syncPromise = null;
 
-  if (config.autoIncidentEnabled && targets.length === 0) {
+  function applyConfig(nextConfig) {
+    currentConfig = nextConfig;
+    const nextTargets = buildTargets(nextConfig);
+    enabled = Boolean(nextConfig.autoIncidentEnabled) && nextTargets.length > 0 && Boolean(socketClient);
+
+    const activeNames = new Set();
+    for (const target of nextTargets) {
+      activeNames.add(target.name);
+      const endpointKey = `${target.url}|${target.slug}`;
+      if (!targetStates.has(target.name) || targetEndpoints.get(target.name) !== endpointKey) {
+        targetStates.set(target.name, {
+          incidentId: null,
+          activeIncident: null, // { signature, title, content, style, startedAtMs }
+          recoveredSinceMs: null,
+          lastError: null,
+        });
+        targetEndpoints.set(target.name, endpointKey);
+      }
+    }
+
+    for (const name of Array.from(targetStates.keys())) {
+      if (!activeNames.has(name)) {
+        targetStates.delete(name);
+        targetEndpoints.delete(name);
+      }
+    }
+
+    targets = nextTargets;
+  }
+
+  applyConfig(config);
+
+  if (currentConfig.autoIncidentEnabled && targets.length === 0) {
     logger.warn?.(
       'AUTO_INCIDENT_ENABLED=true, ale chybí UPTIME_KUMA_URL nebo UPTIME_KUMA_STATUS_PAGE_SLUG — automatické incidenty jsou neaktivní.'
     );
   }
 
+  function reconfigure(nextConfig) {
+    applyConfig(nextConfig);
+  }
+
   async function syncTargetPost(target, tState, qualifiedDown, signature, nowMs) {
-    const payload = buildIncidentPayload({ qualifiedDown, config });
+    const payload = buildIncidentPayload({ qualifiedDown, config: currentConfig });
     const hasId = tState.incidentId !== undefined && tState.incidentId !== null;
     try {
       const result = await socketClient.postIncident(
@@ -227,11 +255,12 @@ export function createAutoIncidentManager(config, { socketClient, logger = conso
 
       for (const target of targets) {
         const tState = targetStates.get(target.name);
+        if (!tState) continue;
         const qualifiedDown = Array.from(downSinceMap.values())
           .filter(
             (entry) =>
               isMonitorTrackedForTarget(entry, target) &&
-              nowMs - entry.downSinceMs >= config.autoIncidentDelayMs
+              nowMs - entry.downSinceMs >= currentConfig.autoIncidentDelayMs
           )
           .sort((a, b) => String(a.name).localeCompare(String(b.name), 'cs'));
 
@@ -245,7 +274,7 @@ export function createAutoIncidentManager(config, { socketClient, logger = conso
           if (tState.recoveredSinceMs === null) {
             tState.recoveredSinceMs = nowMs;
           }
-          if (nowMs - tState.recoveredSinceMs >= config.autoIncidentResolveDelayMs) {
+          if (nowMs - tState.recoveredSinceMs >= currentConfig.autoIncidentResolveDelayMs) {
             await syncTargetResolve(target, tState, nowMs);
           }
         }
@@ -262,7 +291,7 @@ export function createAutoIncidentManager(config, { socketClient, logger = conso
 
   function getStatus(nowMs = Date.now()) {
     const qualifiedCount = Array.from(downSinceMap.values()).filter(
-      (entry) => nowMs - entry.downSinceMs >= config.autoIncidentDelayMs
+      (entry) => nowMs - entry.downSinceMs >= currentConfig.autoIncidentDelayMs
     ).length;
 
     const targetList = targets.map((target) => {
@@ -296,5 +325,6 @@ export function createAutoIncidentManager(config, { socketClient, logger = conso
     evaluate,
     getStatus,
     getManagedLocalIncidentIds: () => new Set(managedLocalIncidentIds),
+    reconfigure,
   };
 }

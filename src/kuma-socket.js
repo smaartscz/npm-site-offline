@@ -118,7 +118,12 @@ export function createKumaSocketClient({ ioImpl = io, logger = console } = {}) {
           void performLogin();
         };
         const onConnectError = (err) => {
-          done(new Error(`Nelze se připojit k Socket.IO Uptime Kuma (${target.name}): ${err?.message || err}`));
+          const detail =
+            err?.description?.message ||
+            (typeof err?.description === 'string' ? err.description : '');
+          const baseMsg = err?.message || String(err);
+          const fullMsg = detail ? `${baseMsg} (${detail})` : baseMsg;
+          done(new Error(`Nelze se připojit k Socket.IO Uptime Kuma (${target.name}): ${fullMsg}`));
         };
         const onDisconnect = (reason) => {
           done(new Error(`Socket.IO spojení s Uptime Kuma (${target.name}) bylo ukončeno před dokončením přihlášení${reason ? ` (${reason})` : ''}`));
@@ -217,8 +222,13 @@ export function createKumaSocketClient({ ioImpl = io, logger = console } = {}) {
     });
   }
 
+  async function testConnection(target) {
+    return withAuthenticatedSocket(target, async () => ({ ok: true }));
+  }
+
   return {
     postIncident,
     resolveIncident,
+    testConnection,
   };
 }

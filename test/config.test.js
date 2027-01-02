@@ -159,6 +159,9 @@ test('loadConfig parses AUTO_INCIDENT_*, UPTIME_KUMA_TOKEN, and EXTERNAL_UPTIME_
   assert.equal(defaults.externalUptimeKumaStatusPageSlug, '');
   assert.deepEqual(defaults.externalAutoIncidentIncludeMonitors, []);
   assert.deepEqual(defaults.externalAutoIncidentExcludeMonitors, []);
+  assert.equal(defaults.enableAdminUi, false);
+  assert.equal(defaults.dataDir, path.resolve(process.cwd(), 'data'));
+  assert.equal(defaults.settingsPath, path.join(path.resolve(process.cwd(), 'data'), 'settings.json'));
 
   for (const style of ['danger', 'warning', 'info', 'primary', 'light', 'dark']) {
     assert.equal(loadConfig({ AUTO_INCIDENT_STYLE: style.toUpperCase() }).autoIncidentStyle, style);
@@ -184,6 +187,9 @@ test('loadConfig parses AUTO_INCIDENT_*, UPTIME_KUMA_TOKEN, and EXTERNAL_UPTIME_
     EXTERNAL_UPTIME_KUMA_TIMEOUT_MS: '12000',
     EXTERNAL_AUTO_INCIDENT_INCLUDE_MONITORS: 'Jellyfin, Headscale',
     EXTERNAL_AUTO_INCIDENT_EXCLUDE_MONITORS: 'test.home',
+    ENABLE_ADMIN_UI: 'true',
+    DATA_DIR: '/app/custom-data',
+    SETTINGS_PATH: '/app/custom-data/custom.json',
   });
   assert.equal(custom.uptimeKumaToken, 'local-jwt');
   assert.equal(custom.autoIncidentEnabled, true);
@@ -201,4 +207,7 @@ test('loadConfig parses AUTO_INCIDENT_*, UPTIME_KUMA_TOKEN, and EXTERNAL_UPTIME_
   assert.equal(custom.externalUptimeKumaTimeoutMs, 12000);
   assert.deepEqual(custom.externalAutoIncidentIncludeMonitors, ['Jellyfin', 'Headscale']);
   assert.deepEqual(custom.externalAutoIncidentExcludeMonitors, ['test.home']);
+  assert.equal(custom.enableAdminUi, true);
+  assert.equal(custom.dataDir, '/app/custom-data');
+  assert.equal(custom.settingsPath, '/app/custom-data/custom.json');
 });

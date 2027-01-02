@@ -400,3 +400,30 @@ test('kuma-socket: resolveIncident prefers editIncident, blocks unpinIncident by
     ['editIncident', 'unpinIncident']
   );
 });
+
+test('kuma-socket: testConnection verifies auth handshake and connect_error includes description', async () => {
+  const okIo = makeIoImpl(() => {
+    const socket = createMockSocket();
+    socket.on('connect', () => socket.serverEmit('session'));
+    return socket;
+  });
+  const okClient = createKumaSocketClient({ ioImpl: okIo, logger: silentLogger });
+  assert.deepEqual(await okClient.testConnection(baseTarget), { ok: true });
+  assert.equal(okIo.calls[0].socket.getDisconnectCalls(), 1);
+
+  const errIo = makeIoImpl(() => {
+    const socket = createMockSocket({ autoConnect: false });
+    queueMicrotask(() => {
+      const err = new Error('websocket error');
+      err.description = { message: 'Unexpected server response: 400' };
+      socket.serverEmit('connect_error', err);
+    });
+    return socket;
+  });
+  const errClient = createKumaSocketClient({ ioImpl: errIo, logger: silentLogger });
+  await assert.rejects(
+    () => errClient.testConnection(baseTarget),
+    /Unexpected server response: 400/
+  );
+  assert.equal(errIo.calls[0].socket.getDisconnectCalls(), 1);
+});

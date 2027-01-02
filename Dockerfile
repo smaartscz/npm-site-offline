@@ -16,8 +16,9 @@ ENV NODE_ENV=production
 ENV PORT=8080
 ENV HOST=0.0.0.0
 ENV SERVICES_MAP_PATH=/app/config/services.json
+ENV DATA_DIR=/app/data
 
-RUN chown -R node:node /app
+RUN mkdir -p /app/data && chown -R node:node /app
 USER node
 
 EXPOSE 8080

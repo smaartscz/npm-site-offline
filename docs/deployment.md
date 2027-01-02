@@ -232,3 +232,16 @@ Služba umí po delším výpadku monitoru (`AUTO_INCIDENT_DELAY_MS`, výchozí 
 5. Pokud chceš z lokální Uptime Kuma na externí **jednosměrně zrcadlit i ručně vytvořené incidenty** (vytvoření, úpravy i cílené odepnutí přes `editIncident`), nastav zároveň `INCIDENT_SYNC_ENABLED=true`. Incidenty automaticky vytvořené touto službou se v synchronizaci automaticky přeskočí, aby nevznikaly duplicity.
 
 > **Ochrana ručních incidentů:** Výchozí odepnutí používá `editIncident(..., { pin: false })`, takže ručně vytvořené incidenty správce zůstávají připnuté. Proměnnou `AUTO_INCIDENT_ALLOW_UNPIN_ALL_FALLBACK=true` zapínej pouze u staršího Uptime Kuma v1, které `editIncident` nepodporuje.
+
+## 8. Vestavěné WebGUI (`/admin`) — správa bez úprav `.env`
+
+Pokud nechceš měnit filtry monitorů, prodlevy, připojení k Uptime Kuma nebo mapování `services.json` přes `.env`, můžeš zapnout offline dark-mode WebGUI:
+
+```dotenv
+ENABLE_ADMIN_UI=true
+DATA_DIR=/app/data
+```
+
+- **Persistentní uložení:** `docker-compose.yml` připojuje pojmenovaný volume `npm_error_page_data:/app/data`, takže změny uložené přes `/admin` (`settings.json`) přežijí restart i přestavění kontejneru při zachování `read_only: true` pro zbytek kontejneru.
+- **Okamžité projevení:** po uložení se nastavení (`kumaClient`, `autoIncidentManager`, `incidentSyncManager` i `servicesMap`) aplikují za běhu bez restartu.
+- **Bezpečnostní upozornění:** WebGUI záměrně nemá vestavěné přihlašování. Neotevírej `/admin` veřejně do internetu — přistupuj k němu pouze přes LAN, Tailscale/WireGuard nebo ho za proxy chraň přes NPM Access List / SSO.

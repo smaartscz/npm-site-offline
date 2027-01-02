@@ -39,13 +39,17 @@ services:
       UPTIME_KUMA_TIMEOUT_MS: ${UPTIME_KUMA_TIMEOUT_MS:-3000}
       CACHE_STALE_AFTER_MS: ${CACHE_STALE_AFTER_MS:-120000}
       SERVICES_MAP_PATH: /app/config/services.json
+      DATA_DIR: /app/data
       AUTO_RELOAD_SECONDS: ${AUTO_RELOAD_SECONDS:-30}
       STATUS_PAGE_URL: ${STATUS_PAGE_URL:-}
       ENABLE_PREVIEW_ENDPOINT: ${ENABLE_PREVIEW_ENDPOINT:-false}
       ENABLE_STATUS_API: ${ENABLE_STATUS_API:-true}
+      ENABLE_ADMIN_UI: ${ENABLE_ADMIN_UI:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes:
-      # Pokud chceš ruční mapování služeb, zkopíruj config/services.example.json -> config/services.json
+      # Persistentní úložiště pro nastavení ukládaná přes WebGUI (/admin) — zachovává read_only: true pro zbytek kontejneru.
+      - npm_error_page_data:/app/data
+      # Pokud chceš ruční mapování služeb ze souboru, zkopíruj config/services.example.json -> config/services.json
       # a odkomentuj následující řádek (na SELinux hostech přidej :ro,z).
       # - ./config/services.json:/app/config/services.json:ro
       - ./config/services.example.json:/app/config/services.example.json:ro
@@ -56,6 +60,9 @@ services:
     pids_limit: 64
     networks:
       - npm_default
+
+volumes:
+  npm_error_page_data:
 
 networks:
   # Název sdílené Docker sítě, ve které běží Nginx Proxy Manager a Uptime Kuma.
