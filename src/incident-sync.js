@@ -296,19 +296,19 @@ export function createIncidentSyncManager(
       for (const [localKey, synced] of Array.from(syncedByLocalKey.entries())) {
         if (desiredMap.has(localKey)) continue;
         try {
-          await socketClient.resolveIncident(externalTarget, synced.externalId, {
+          const res = await socketClient.resolveIncident(externalTarget, synced.externalId, {
             title: synced.title,
             content: synced.content,
             style: synced.style,
           });
           syncedByLocalKey.delete(localKey);
           logger.info?.(
-            `Synchronizovaný incident odepnut na external/${externalTarget.slug} (id=${synced.externalId}).`
+            `Synchronizovaný incident ${res?.method === 'resolveIncident' ? 'vyřešen (resolved)' : 'odepnut'} na external/${externalTarget.slug} (id=${synced.externalId}).`
           );
         } catch (err) {
           const msg = `unpin ${localKey}: ${err?.message || err}`;
           errors.push(msg);
-          logger.warn?.(`Nepodařilo se odepnout synchronizovaný incident na externí Uptime Kuma (${msg})`);
+          logger.warn?.(`Nepodařilo se vyřešit/odepnout synchronizovaný incident na externí Uptime Kuma (${msg})`);
         }
       }
 

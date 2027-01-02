@@ -334,9 +334,43 @@ test('kuma-socket: postIncident handles create vs update, validates empty fields
   assert.equal(ioImpl.calls[2].socket.getDisconnectCalls(), 1);
 });
 
-test('kuma-socket: resolveIncident prefers editIncident, blocks unpinIncident by default, and allows opt-in fallback', async () => {
-  // 1. editIncident succeeds
-  const editOkIo = makeIoImpl(() => {
+test('kuma-socket: resolveIncident calls editIncident then native resolveIncident with proper fallbacks', async () => {
+  // 1. Modern UK v2: editIncident + resolveIncident both succeed
+  const bothOkIo = makeIoImpl(() => {
+    const socket = createMockSocket({
+      onEmit({ event, args, cb }) {
+        if (event === 'editIncident') {
+          const [slug, id, payload] = args;
+          assert.equal(slug, 'general');
+          assert.equal(id, 42);
+          assert.equal(payload.pin, false);
+          cb({ ok: true, msg: 'Saved.', incident: { id, ...payload, active: true } });
+        } else if (event === 'resolveIncident') {
+          const [slug, id] = args;
+          assert.equal(slug, 'general');
+          assert.equal(id, 42);
+          cb({ ok: true, msg: 'Resolved', incident: { id, active: false, pin: false } });
+        }
+      },
+    });
+    socket.on('connect', () => socket.serverEmit('session'));
+    return socket;
+  });
+  const bothOkClient = createKumaSocketClient({ ioImpl: bothOkIo, logger: silentLogger });
+  const bothRes = await bothOkClient.resolveIncident(baseTarget, 42, {
+    title: 'Výpadek',
+    content: 'Vyřešeno',
+    style: 'danger',
+  });
+  assert.equal(bothRes.method, 'resolveIncident');
+  assert.deepEqual(bothRes.incident, { id: 42, active: false, pin: false });
+  assert.deepEqual(
+    bothOkIo.calls[0].socket.emitted.map((e) => e.event),
+    ['editIncident', 'resolveIncident']
+  );
+
+  // 2a. Older UK v2: editIncident succeeds, resolveIncident returns ok:false -> falls back to editIncident
+  const resolveUnsupportedIo = makeIoImpl(() => {
     const socket = createMockSocket({
       onEmit({ event, args, cb }) {
         if (event === 'editIncident') {
@@ -345,43 +379,114 @@ test('kuma-socket: resolveIncident prefers editIncident, blocks unpinIncident by
           assert.equal(id, 42);
           assert.equal(payload.pin, false);
           cb({ ok: true, msg: 'Saved.', incident: { id, ...payload } });
+        } else if (event === 'resolveIncident') {
+          cb({ ok: false, msg: 'Unknown event' });
         }
       },
     });
     socket.on('connect', () => socket.serverEmit('session'));
     return socket;
   });
-  const editOkClient = createKumaSocketClient({ ioImpl: editOkIo, logger: silentLogger });
-  const res = await editOkClient.resolveIncident(baseTarget, 42, {
+  const resolveUnsupportedClient = createKumaSocketClient({
+    ioImpl: resolveUnsupportedIo,
+    logger: silentLogger,
+  });
+  const editFallbackRes = await resolveUnsupportedClient.resolveIncident(baseTarget, 42, {
     title: 'Výpadek',
     content: 'Vyřešeno',
     style: 'danger',
   });
-  assert.equal(res.method, 'editIncident');
-  assert.deepEqual(editOkIo.calls[0].socket.emitted.map((e) => e.event), ['editIncident']);
+  assert.equal(editFallbackRes.method, 'editIncident');
+  assert.deepEqual(
+    resolveUnsupportedIo.calls[0].socket.emitted.map((e) => e.event),
+    ['editIncident', 'resolveIncident']
+  );
 
-  // 2. editIncident fails, allowUnpinAllFallback=false -> must NOT call unpinIncident or deleteIncident
-  const editFailIo = makeIoImpl(() => {
+  // 2b. Older UK v2: editIncident succeeds, resolveIncident times out (no ack) -> falls back to editIncident
+  const resolveTimeoutIo = makeIoImpl(() => {
     const socket = createMockSocket({
-      onEmit({ event, cb }) {
-        if (event === 'editIncident') cb({ ok: false, msg: 'Unsupported' });
+      onEmit({ event, args, cb }) {
+        if (event === 'editIncident') {
+          const [, id, payload] = args;
+          cb({ ok: true, msg: 'Saved.', incident: { id, ...payload } });
+        }
+        // Intentionally ignore resolveIncident to simulate unsupported server event
       },
     });
     socket.on('connect', () => socket.serverEmit('session'));
     return socket;
   });
-  const editFailClient = createKumaSocketClient({ ioImpl: editFailIo, logger: silentLogger });
+  const resolveTimeoutClient = createKumaSocketClient({
+    ioImpl: resolveTimeoutIo,
+    logger: silentLogger,
+  });
+  const timeoutFallbackRes = await resolveTimeoutClient.resolveIncident(
+    { ...baseTarget, timeoutMs: 150 },
+    42,
+    { title: 'Výpadek', content: 'Vyřešeno', style: 'danger' }
+  );
+  assert.equal(timeoutFallbackRes.method, 'editIncident');
+  assert.deepEqual(
+    resolveTimeoutIo.calls[0].socket.emitted.map((e) => e.event),
+    ['editIncident', 'resolveIncident']
+  );
+
+  // 3. editIncident fails, resolveIncident succeeds -> still resolves cleanly
+  const editFailResolveOkIo = makeIoImpl(() => {
+    const socket = createMockSocket({
+      onEmit({ event, args, cb }) {
+        if (event === 'editIncident') {
+          cb({ ok: false, msg: 'Edit failed' });
+        } else if (event === 'resolveIncident') {
+          const [, id] = args;
+          cb({ ok: true, msg: 'Resolved', incident: { id, active: false, pin: false } });
+        }
+      },
+    });
+    socket.on('connect', () => socket.serverEmit('session'));
+    return socket;
+  });
+  const editFailResolveOkClient = createKumaSocketClient({
+    ioImpl: editFailResolveOkIo,
+    logger: silentLogger,
+  });
+  const resolveOnlyRes = await editFailResolveOkClient.resolveIncident(baseTarget, 42, {
+    title: 'Výpadek',
+    content: 'Vyřešeno',
+  });
+  assert.equal(resolveOnlyRes.method, 'resolveIncident');
+  assert.deepEqual(
+    editFailResolveOkIo.calls[0].socket.emitted.map((e) => e.event),
+    ['editIncident', 'resolveIncident']
+  );
+
+  // 4. Both editIncident and resolveIncident fail, allowUnpinAllFallback=false -> must NOT call unpinIncident or deleteIncident
+  const bothFailIo = makeIoImpl(() => {
+    const socket = createMockSocket({
+      onEmit({ event, cb }) {
+        if (event === 'editIncident') cb({ ok: false, msg: 'Unsupported' });
+        else if (event === 'resolveIncident') cb({ ok: false, msg: 'Unsupported' });
+      },
+    });
+    socket.on('connect', () => socket.serverEmit('session'));
+    return socket;
+  });
+  const bothFailClient = createKumaSocketClient({ ioImpl: bothFailIo, logger: silentLogger });
   await assert.rejects(
-    () => editFailClient.resolveIncident(baseTarget, 42, { title: 'Výpadek', content: 'Vyřešeno' }),
+    () => bothFailClient.resolveIncident(baseTarget, 42, { title: 'Výpadek', content: 'Vyřešeno' }),
     /ochrana ručních incidentů/
   );
-  assert.deepEqual(editFailIo.calls[0].socket.emitted.map((e) => e.event), ['editIncident']);
+  assert.deepEqual(
+    bothFailIo.calls[0].socket.emitted.map((e) => e.event),
+    ['editIncident', 'resolveIncident']
+  );
 
-  // 3. editIncident fails, allowUnpinAllFallback=true -> falls back to unpinIncident (never deleteIncident)
+  // 5. Both fail, allowUnpinAllFallback=true -> falls back to unpinIncident (never deleteIncident)
   const fallbackIo = makeIoImpl(() => {
     const socket = createMockSocket({
       onEmit({ event, cb }) {
         if (event === 'editIncident') cb({ ok: false, msg: 'Unsupported' });
+        else if (event === 'resolveIncident') cb({ ok: false, msg: 'Unsupported' });
         else if (event === 'unpinIncident') cb({ ok: true });
       },
     });
@@ -397,7 +502,7 @@ test('kuma-socket: resolveIncident prefers editIncident, blocks unpinIncident by
   assert.equal(fbRes.method, 'unpinIncident');
   assert.deepEqual(
     fallbackIo.calls[0].socket.emitted.map((e) => e.event),
-    ['editIncident', 'unpinIncident']
+    ['editIncident', 'resolveIncident', 'unpinIncident']
   );
 });
 

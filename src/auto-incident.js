@@ -199,18 +199,18 @@ export function createAutoIncidentManager(config, { socketClient, logger = conso
     };
     const existingId = tState.incidentId;
     try {
-      await socketClient.resolveIncident(target, existingId, resolvedPayload);
+      const res = await socketClient.resolveIncident(target, existingId, resolvedPayload);
       tState.incidentId = null;
       tState.activeIncident = null;
       tState.recoveredSinceMs = null;
       tState.lastError = null;
       logger.info?.(
-        `Automatický incident odepnut na ${target.name}/${target.slug} (id=${existingId}).`
+        `Automatický incident ${res?.method === 'resolveIncident' ? 'vyřešen (resolved)' : 'odepnut'} na ${target.name}/${target.slug} (id=${existingId}).`
       );
     } catch (err) {
       const msg = `${target.name}: ${err?.message || err}`;
       tState.lastError = msg;
-      logger.warn?.(`Nepodařilo se odepnout automatický incident (${msg})`);
+      logger.warn?.(`Nepodařilo se vyřešit/odepnout automatický incident (${msg})`);
     }
   }
 

@@ -229,9 +229,9 @@ Služba umí po delším výpadku monitoru (`AUTO_INCIDENT_DELAY_MS`, výchozí 
    - **Uživatelské jméno a heslo** — `UPTIME_KUMA_USERNAME` a `UPTIME_KUMA_PASSWORD` (událost `login`).
 4. Volitelně nastav `EXTERNAL_UPTIME_KUMA_*` pro synchronizaci stejného incidentu i na druhou (externí) instanci Uptime Kuma.
    - Chceš-li na externí status stránku hlásit jen vybrané klíčové/veřejné služby a interní/testovací nechat pouze lokálně, nastav `EXTERNAL_AUTO_INCIDENT_INCLUDE_MONITORS` (např. `Jellyfin,Home Assistant,Node-RED,Headscale`) nebo `EXTERNAL_AUTO_INCIDENT_EXCLUDE_MONITORS`. Oba cíle si pak udržují vlastní nezávislý incident.
-5. Pokud chceš z lokální Uptime Kuma na externí **jednosměrně zrcadlit i ručně vytvořené incidenty** (vytvoření, úpravy i cílené odepnutí přes `editIncident`), nastav zároveň `INCIDENT_SYNC_ENABLED=true`. Incidenty automaticky vytvořené touto službou se v synchronizaci automaticky přeskočí, aby nevznikaly duplicity.
+5. Pokud chceš z lokální Uptime Kuma na externí **jednosměrně zrcadlit i ručně vytvořené incidenty** (vytvoření, úpravy i cílené vyřešení přes `editIncident` + `resolveIncident`), nastav zároveň `INCIDENT_SYNC_ENABLED=true`. Incidenty automaticky vytvořené touto službou se v synchronizaci automaticky přeskočí, aby nevznikaly duplicity.
 
-> **Ochrana ručních incidentů:** Výchozí odepnutí používá `editIncident(..., { pin: false })`, takže ručně vytvořené incidenty správce zůstávají připnuté. Proměnnou `AUTO_INCIDENT_ALLOW_UNPIN_ALL_FALLBACK=true` zapínej pouze u staršího Uptime Kuma v1, které `editIncident` nepodporuje.
+> **Ochrana ručních incidentů:** Výchozí ukončení incidentu nejprve zapíše poznámku přes `editIncident(..., { pin: false })` a následně zavolá nativní Uptime Kuma v2 `resolveIncident` (označí incident jako **Resolved**: `active = false`, `pin = false`). U staršího UK v2 bez `resolveIncident` se automaticky ponechá výsledek z `editIncident`, takže ručně vytvořené incidenty správce vždy zůstávají připnuté. Proměnnou `AUTO_INCIDENT_ALLOW_UNPIN_ALL_FALLBACK=true` zapínej pouze u staršího Uptime Kuma v1, které `editIncident` ani `resolveIncident` nepodporuje.
 
 ## 8. Vestavěné WebGUI (`/admin`) — správa bez úprav `.env`
 
