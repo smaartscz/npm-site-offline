@@ -99,7 +99,7 @@ export function parseCsvList(value) {
     .filter(Boolean);
 }
 
-const VALID_INCIDENT_STYLES = new Set(['danger', 'warning', 'info', 'primary', 'light', 'dark']);
+export const VALID_INCIDENT_STYLES = new Set(['danger', 'warning', 'info', 'primary', 'light', 'dark']);
 
 export function createLogger(level = 'info') {
   const threshold = LOG_LEVELS[String(level).toLowerCase()] ?? LOG_LEVELS.info;
@@ -125,6 +125,9 @@ export function loadConfig(env = process.env) {
   const uptimeKumaStatusPageSlug = parseStatusPageSlug(env.UPTIME_KUMA_STATUS_PAGE_SLUG);
   const externalUptimeKumaUrl = String(env.EXTERNAL_UPTIME_KUMA_URL || '').trim().replace(/\/+$/, '');
   const rawExternalSlug = parseStatusPageSlug(env.EXTERNAL_UPTIME_KUMA_STATUS_PAGE_SLUG);
+  const defaultDataDir = path.resolve(process.cwd(), 'data');
+  const dataDir = String(env.DATA_DIR || defaultDataDir).trim() || defaultDataDir;
+  const settingsPath = String(env.SETTINGS_PATH || path.join(dataDir, 'settings.json')).trim();
 
   return {
     port: parseInteger(env.PORT, 8080, { min: 1, max: 65535 }),
@@ -161,6 +164,9 @@ export function loadConfig(env = process.env) {
     statusPageUrl: String(env.STATUS_PAGE_URL || '').trim(),
     enablePreviewEndpoint: parseBoolean(env.ENABLE_PREVIEW_ENDPOINT, false),
     enableStatusApi: parseBoolean(env.ENABLE_STATUS_API, true),
+    enableAdminUi: parseBoolean(env.ENABLE_ADMIN_UI, false),
+    dataDir,
+    settingsPath,
     logLevel: Object.prototype.hasOwnProperty.call(LOG_LEVELS, logLevel) ? logLevel : 'info',
   };
 }

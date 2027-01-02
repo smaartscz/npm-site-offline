@@ -68,13 +68,37 @@ export function createIncidentSyncManager(
   config,
   { socketClient, fetchImpl = fetch, getExcludedLocalIds = null, logger = console } = {}
 ) {
-  const externalTarget = buildExternalTarget(config);
-  const hasLocalConfig = Boolean(config.uptimeKumaUrl) && Boolean(config.uptimeKumaStatusPageSlug);
-  const enabled =
-    Boolean(config.incidentSyncEnabled) &&
-    hasLocalConfig &&
-    Boolean(externalTarget) &&
-    Boolean(socketClient);
+  let externalTarget = null;
+  let enabled = false;
+
+  const syncedByLocalKey = new Map();
+  let externalReconciled = false;
+  let lastSyncAt = null;
+  let lastError = null;
+  let syncPromise = null;
+
+  function applyConfig(nextConfig) {
+    const nextTarget = buildExternalTarget(nextConfig);
+    const hasLocalConfig = Boolean(nextConfig.uptimeKumaUrl) && Boolean(nextConfig.uptimeKumaStatusPageSlug);
+    const endpointChanged =
+      (externalTarget?.url || '') !== (nextTarget?.url || '') ||
+      (externalTarget?.slug || '') !== (nextTarget?.slug || '');
+
+    if (endpointChanged) {
+      syncedByLocalKey.clear();
+      externalReconciled = false;
+      lastError = null;
+    }
+
+    externalTarget = nextTarget;
+    enabled =
+      Boolean(nextConfig.incidentSyncEnabled) &&
+      hasLocalConfig &&
+      Boolean(externalTarget) &&
+      Boolean(socketClient);
+  }
+
+  applyConfig(config);
 
   if (config.incidentSyncEnabled && !enabled) {
     logger.warn?.(
@@ -82,11 +106,9 @@ export function createIncidentSyncManager(
     );
   }
 
-  const syncedByLocalKey = new Map();
-  let externalReconciled = false;
-  let lastSyncAt = null;
-  let lastError = null;
-  let syncPromise = null;
+  function reconfigure(nextConfig) {
+    applyConfig(nextConfig);
+  }
 
   async function reconcileFromExternal(desiredEntries) {
     if (desiredEntries.length === 0) {
@@ -308,5 +330,6 @@ export function createIncidentSyncManager(
   return {
     sync,
     getStatus,
+    reconfigure,
   };
 }

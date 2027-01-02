@@ -207,6 +207,22 @@ curl -sS "http://127.0.0.1:8080/preview/504?host=grafana.domena.cz&uri=/d/overvi
 
 ---
 
+## WebGUI a Admin API (`/admin`, `/api/admin/*`)
+
+Dostupné pouze pokud je `ENABLE_ADMIN_UI=true` (výchozí je `false`, jinak vrací `404 Not Found` / `405 Method Not Allowed`).
+
+| Endpoint | Metoda | Popis |
+| --- | --- | --- |
+| `/admin` | `GET` | Offline dark-mode WebGUI (4 záložky: Přehled & Monitory, Incidenty & Chování, Připojení, Mapování služeb). |
+| `/api/admin/state` | `GET` | Vrátí efektivní konfiguraci (bez tajných hodnot — jen příznaky `has*`), stav monitoringu, incidentů, seznam monitorů a `servicesHosts`. |
+| `/api/admin/settings` | `POST` | Zvaliduje a atomicky uloží změny do `settings.json` a okamžitě je aplikuje za běhu. Prázdná tajná pole zachovají původní hodnotu; `clear*`: `true` ji smaže. |
+| `/api/admin/services` | `POST` | Uloží pole `hosts` do `settings.json` a okamžitě aktualizuje mapování služeb. |
+| `/api/admin/test-connection` | `POST` | Otestuje HTTP (`/metrics`, `/api/status-page/<slug>`) a Socket.IO handshake pro `local` nebo `external` (s případnými neuloženými přepisy z formuláře). |
+| `/api/admin/refresh` | `POST` | Okamžitě vynutí nové načtení `/metrics` a status stránky. |
+| `/api/admin/reset-settings` | `POST` | Smaže `settings.json` a obnoví výchozí hodnoty z `.env`. |
+
+---
+
 ## Chybové odpovědi serveru
 
 | HTTP kód | Tělo odpovědi | Kdy nastane |

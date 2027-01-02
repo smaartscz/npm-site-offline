@@ -44,6 +44,9 @@ Služba načítá `.env` soubor při startu pomocí vestavěného parseru v [src
 | `STATUS_PAGE_URL` | `""` | URL (`http:` / `https:`) | Volitelný globální odkaz na veřejnou status stránku Uptime Kuma (zobrazí se jako tlačítko `Status stránka`). Lze přepsat pro konkrétní host v `services.json`. |
 | `ENABLE_PREVIEW_ENDPOINT` | `false` | boolean (`true`/`false`/`1`/`0`) | Povolí endpoint `GET /preview/:code?host=...` pro pohodlné testování v prohlížeči. **V produkci doporučeno `false`.** |
 | `ENABLE_STATUS_API` | `true` | boolean (`true`/`false`/`1`/`0`) | Povolí JSON endpoint `GET /api/status`. Pokud nechceš vystavovat stav monitorů, nastav `false`. |
+| `ENABLE_ADMIN_UI` | `false` | boolean (`true`/`false`/`1`/`0`) | Povolí vestavěné WebGUI pro správu nastavení a monitorů na `/admin` a `/api/admin/*`. **Bez vestavěného hesla** — vystavovat výhradně v LAN, přes Tailscale nebo za NPM Access Listem. |
+| `DATA_DIR` | `<cwd>/data` *(v Dockeru `/app/data`)* | cesta k adresáři | Persistentní adresář, kam WebGUI atomicky ukládá `settings.json` (přežije restart a zachová `read_only: true` pro zbytek kontejneru). |
+| `SETTINGS_PATH` | `<DATA_DIR>/settings.json` | cesta k souboru | Volitelný přepis přesné cesty k souboru nastavení ukládaného přes WebGUI. |
 | `LOG_LEVEL` | `info` | `debug` \| `info` \| `warn` \| `error` | Úroveň logování na stdout/stderr. Neplatná hodnota spadne na `info`. |
 
 > **Poznámka k parsování `.env`:** Parser v [src/config.js](../src/config.js) podporuje uvozovky `"..."` i `'...'`, komentáře `#` na začátku řádku i inline komentáře ` # poznámka`, a volitelný prefix `export `.
