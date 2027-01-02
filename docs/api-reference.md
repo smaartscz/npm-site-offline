@@ -154,6 +154,29 @@ Endpoint pro Docker `HEALTHCHECK` a orchestrační nástroje.
     "monitorsCount": 4,
     "lastSuccessAt": "2026-12-29T12:00:00.000Z",
     "lastError": null
+  },
+  "autoIncident": {
+    "enabled": true,
+    "active": false,
+    "downCount": 0,
+    "qualifiedCount": 0,
+    "title": null,
+    "targets": [
+      {
+        "name": "local",
+        "slug": "default",
+        "incidentId": null
+      }
+    ],
+    "lastError": null
+  },
+  "incidentSync": {
+    "enabled": false,
+    "syncedCount": 0,
+    "target": null,
+    "synced": [],
+    "lastSyncAt": null,
+    "lastError": null
   }
 }
 ```

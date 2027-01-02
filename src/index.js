@@ -1,6 +1,9 @@
 import fs from 'node:fs';
+import { createAutoIncidentManager } from './auto-incident.js';
 import { createLogger, loadConfig, loadDotEnv, loadServicesMap } from './config.js';
+import { createIncidentSyncManager } from './incident-sync.js';
 import { createKumaClient } from './kuma-client.js';
+import { createKumaSocketClient } from './kuma-socket.js';
 import { createAppServer } from './server.js';
 
 loadDotEnv();
@@ -33,12 +36,29 @@ if (typeof mapWatchTimer.unref === 'function') {
   mapWatchTimer.unref();
 }
 
-const kumaClient = createKumaClient(config, { logger });
+const socketClient =
+  config.autoIncidentEnabled || config.incidentSyncEnabled
+    ? createKumaSocketClient({ logger })
+    : null;
+const autoIncidentManager = createAutoIncidentManager(config, { socketClient, logger });
+const incidentSyncManager = createIncidentSyncManager(config, {
+  socketClient,
+  getExcludedLocalIds: () => autoIncidentManager.getManagedLocalIncidentIds(),
+  logger,
+});
+
+const kumaClient = createKumaClient(config, {
+  logger,
+  onMetricsSuccess: (monitors, nowMs) => autoIncidentManager.evaluate(monitors, nowMs),
+  onStatusPageSuccess: (incidents, nowMs) => incidentSyncManager.sync(incidents, nowMs),
+});
 kumaClient.start();
 
 const server = createAppServer({
   config,
   kumaClient,
+  autoIncidentManager,
+  incidentSyncManager,
   getServicesMap: () => servicesMap,
 });
 

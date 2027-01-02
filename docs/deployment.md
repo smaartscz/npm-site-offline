@@ -215,3 +215,19 @@ Pokud máš službu `npm-error-page` pojmenovanou jinak (nebo běží na jiném 
 
 ### Další kroky
 Po nasazení pokračuj podle [docs/testing-and-troubleshooting.md](testing-and-troubleshooting.md) a ověř skutečné chování pro kódy `502`, `503`, `504` i nouzový statický fallback.
+
+## 7. Automatická správa incidentů (volitelné)
+
+Služba umí po delším výpadku monitoru (`AUTO_INCIDENT_DELAY_MS`, výchozí 5 min) automaticky vytvářet, průběžně aktualizovat a po zotavení (`AUTO_INCIDENT_RESOLVE_DELAY_MS`, výchozí 1 min) cíleně odepínat incidenty přímo v Uptime Kuma přes **Socket.IO v4**.
+
+1. Nastav `UPTIME_KUMA_STATUS_PAGE_SLUG` (slug status stránky bez prefixu `/status/`).
+2. Nastav `AUTO_INCIDENT_ENABLED=true`.
+3. Zvol odpovídající autentizaci podle konfigurace Uptime Kuma:
+   - **Vypnutá autentizace (`disableAuth = true`)** — nevyžaduje žádné přihlašovací údaje (klient čeká na `autoLogin` nebo `session`).
+   - **API klíč (UK v2)** — `UPTIME_KUMA_API_KEY` (posílá se jako `Authorization: Basic` při Socket.IO handshake).
+   - **JWT token** — `UPTIME_KUMA_TOKEN` (udalost `loginByToken`).
+   - **Uživatelské jméno a heslo** — `UPTIME_KUMA_USERNAME` a `UPTIME_KUMA_PASSWORD` (událost `login`).
+4. Volitelně nastav `EXTERNAL_UPTIME_KUMA_*` pro synchronizaci stejného incidentu i na druhou (externí) instanci Uptime Kuma.
+5. Pokud chceš z lokální Uptime Kuma na externí **jednosměrně zrcadlit i ručně vytvořené incidenty** (vytvoření, úpravy i cílené odepnutí přes `editIncident`), nastav zároveň `INCIDENT_SYNC_ENABLED=true`. Incidenty automaticky vytvořené touto službou se v synchronizaci automaticky přeskočí, aby nevznikaly duplicity.
+
+> **Ochrana ručních incidentů:** Výchozí odepnutí používá `editIncident(..., { pin: false })`, takže ručně vytvořené incidenty správce zůstávají připnuté. Proměnnou `AUTO_INCIDENT_ALLOW_UNPIN_ALL_FALLBACK=true` zapínej pouze u staršího Uptime Kuma v1, které `editIncident` nepodporuje.

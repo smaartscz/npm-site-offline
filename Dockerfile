@@ -6,8 +6,9 @@ LABEL org.opencontainers.image.title="npm-error-page" \
 
 WORKDIR /app
 
-# Kopírování pouze zdrojových souborů (žádné runtime závislosti)
-COPY package.json ./
+# Instalace produkčních závislostí (socket.io-client) a kopírování zdrojových souborů
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 COPY src/ ./src/
 COPY config/services.example.json ./config/services.example.json
 
