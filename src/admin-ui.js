@@ -707,7 +707,7 @@ export function renderAdminHtml({ initialState }) {
       </div>
       <div class="topbar-actions">
         <button type="button" class="btn" id="btn-refresh">Obnovit stav</button>
-        <a class="btn" href="/healthz" target="_blank" rel="noopener">Healthz JSON</a>
+        <a class="btn" href="/healthz" target="_blank" rel="noopener">Stav (/healthz)</a>
       </div>
     </header>
 
@@ -715,8 +715,8 @@ export function renderAdminHtml({ initialState }) {
     <div id="status-toast" class="status-toast" role="status" aria-live="polite" hidden></div>
 
     <div class="tabs" role="tablist" aria-label="Sekce administrace">
-      <button type="button" class="tab-btn" role="tab" id="tab-overview" aria-selected="true" tabindex="0" data-panel="panel-overview">Přehled &amp; Monitory</button>
-      <button type="button" class="tab-btn" role="tab" id="tab-incidents" aria-selected="false" tabindex="-1" data-panel="panel-incidents">Incidenty &amp; Chování</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-overview" aria-selected="true" tabindex="0" data-panel="panel-overview">Přehled a monitory</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-incidents" aria-selected="false" tabindex="-1" data-panel="panel-incidents">Incidenty a nastavení</button>
       <button type="button" class="tab-btn" role="tab" id="tab-connection" aria-selected="false" tabindex="-1" data-panel="panel-connection">Připojení</button>
       <button type="button" class="tab-btn" role="tab" id="tab-services" aria-selected="false" tabindex="-1" data-panel="panel-services">Mapování služeb</button>
     </div>
@@ -742,7 +742,7 @@ export function renderAdminHtml({ initialState }) {
                   <label class="check-label"><input type="radio" name="localMode" value="exclude"><span>Vše kromě vybraných (blacklist)</span></label>
                 </div>
                 <div class="field">
-                  <label for="local-extra-csv">Ruční položky navíc (ID nebo název, odděleno čárkou)</label>
+                  <label for="local-extra-csv">Další monitory ručně (ID nebo název, odděleno čárkou)</label>
                   <input type="text" id="local-extra-csv" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="např. test.home, 42">
                   <span class="hint">Použije se pro monitory, které zrovna nejsou v /metrics.</span>
                 </div>
@@ -756,9 +756,9 @@ export function renderAdminHtml({ initialState }) {
                   <label class="check-label"><input type="radio" name="externalMode" value="exclude"><span>Vše kromě vybraných (blacklist)</span></label>
                 </div>
                 <div class="field">
-                  <label for="external-extra-csv">Ruční položky navíc (ID nebo název, odděleno čárkou)</label>
+                  <label for="external-extra-csv">Další monitory ručně (ID nebo název, odděleno čárkou)</label>
                   <input type="text" id="external-extra-csv" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="např. Jellyfin, Headscale">
-                  <span class="hint">Pokud je režim „Stejné jako lokální“, externí cíl automaticky zdědí lokální filtr.</span>
+                  <span class="hint">V režimu „Stejné jako lokální“ používá externí Uptime Kuma stejný filtr jako lokální.</span>
                 </div>
               </fieldset>
             </div>
@@ -773,14 +773,14 @@ export function renderAdminHtml({ initialState }) {
                   <label for="monitor-status-filter">Stav</label>
                   <select id="monitor-status-filter">
                     <option value="">Všechny stavy</option>
-                    <option value="DOWN">DOWN</option>
-                    <option value="UP">UP</option>
-                    <option value="PENDING">PENDING</option>
-                    <option value="MAINTENANCE">MAINTENANCE</option>
+                    <option value="DOWN">DOWN (výpadek)</option>
+                    <option value="UP">UP (v provozu)</option>
+                    <option value="PENDING">PENDING (ověřuje se)</option>
+                    <option value="MAINTENANCE">MAINTENANCE (údržba)</option>
                   </select>
                 </div>
-                <button type="button" class="btn" id="btn-check-ext-visible">Zaškrtnout ext. (zobrazené)</button>
-                <button type="button" class="btn" id="btn-uncheck-ext-visible">Zrušit ext. (zobrazené)</button>
+                <button type="button" class="btn" id="btn-check-ext-visible">Vybrat zobrazené pro externí</button>
+                <button type="button" class="btn" id="btn-uncheck-ext-visible">Odebrat zobrazené z externí</button>
               </div>
             </search>
 
@@ -814,7 +814,7 @@ export function renderAdminHtml({ initialState }) {
         <div class="panel-inner">
           <form id="form-incidents" class="section" aria-labelledby="heading-incidents">
             <div>
-              <h2 id="heading-incidents">Incidenty, synchronizace a chování stránky</h2>
+              <h2 id="heading-incidents">Incidenty, synchronizace a obecné nastavení</h2>
               <p class="desc">Časy zadávej v milisekundách (1 s = 1000 ms, 1 min = 60000 ms, 5 min = 300000 ms).</p>
             </div>
 
@@ -851,23 +851,23 @@ export function renderAdminHtml({ initialState }) {
                 </div>
               </div>
               <div class="checkbox-row">
-                <label class="check-label"><input type="checkbox" id="cfg-autoIncidentAllowUnpinAllFallback"><span>Povolit fallback unpinIncident pro staré UK v1 (odepne VŠECHNY připnuté incidenty!)</span></label>
+                <label class="check-label"><input type="checkbox" id="cfg-autoIncidentAllowUnpinAllFallback"><span>Povolit záložní odepnutí pro staré Uptime Kuma v1 (pozor: odepne všechny připnuté incidenty včetně ručních)</span></label>
               </div>
             </fieldset>
 
             <fieldset>
               <legend>Synchronizace ručních incidentů (lokální UK → externí UK)</legend>
               <div class="checkbox-row">
-                <label class="check-label"><input type="checkbox" id="cfg-incidentSyncEnabled"><span>Jednosměrně zrcadlit ruční incidenty z lokální na externí Uptime Kuma</span></label>
+                <label class="check-label"><input type="checkbox" id="cfg-incidentSyncEnabled"><span>Automaticky přenášet ruční incidenty z lokální na externí Uptime Kuma</span></label>
               </div>
-              <span class="hint">Incidenty vytvořené automatikou se automaticky přeskočí, aby nevznikaly duplicity.</span>
+              <span class="hint">Automaticky vytvořené incidenty se při přenosu přeskakují, aby nevznikaly duplicity.</span>
             </fieldset>
 
             <fieldset>
-              <legend>Chybová stránka &amp; cache</legend>
+              <legend>Chybová stránka a cache</legend>
               <div class="grid-2">
                 <div class="field">
-                  <label for="cfg-autoReloadSeconds">Auto-reload stránky v prohlížeči (s; 0 = vypnuto)</label>
+                  <label for="cfg-autoReloadSeconds">Automatické obnovení chybové stránky (s; 0 = vypnuto)</label>
                   <input type="number" id="cfg-autoReloadSeconds" min="0" max="3600" step="1" inputmode="numeric" required>
                 </div>
                 <div class="field">
@@ -883,7 +883,7 @@ export function renderAdminHtml({ initialState }) {
                   <input type="number" id="cfg-uptimeKumaTimeoutMs" min="200" max="60000" step="100" inputmode="numeric" required>
                 </div>
                 <div class="field">
-                  <label for="cfg-cacheStaleAfterMs">Označit cache jako zastaralou po (ms)</label>
+                  <label for="cfg-cacheStaleAfterMs">Platnost cache (ms)</label>
                   <input type="number" id="cfg-cacheStaleAfterMs" min="1000" step="1000" inputmode="numeric" required>
                 </div>
               </div>
@@ -920,7 +920,7 @@ export function renderAdminHtml({ initialState }) {
                 <div class="field">
                   <label for="conn-uptimeKumaApiKey">API klíč (pro /metrics)</label>
                   <div class="secret-wrap">
-                    <input type="password" id="conn-uptimeKumaApiKey" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Ponech prázdné pro zachování">
+                    <input type="password" id="conn-uptimeKumaApiKey" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Nech prázdné, pokud nechceš měnit">
                     <button type="button" class="btn toggle-secret" data-target="conn-uptimeKumaApiKey" aria-pressed="false">Ukázat</button>
                   </div>
                   <div class="secret-meta">
@@ -935,7 +935,7 @@ export function renderAdminHtml({ initialState }) {
                 <div class="field">
                   <label for="conn-uptimeKumaPassword">Heslo</label>
                   <div class="secret-wrap">
-                    <input type="password" id="conn-uptimeKumaPassword" autocomplete="new-password" placeholder="Ponech prázdné pro zachování">
+                    <input type="password" id="conn-uptimeKumaPassword" autocomplete="new-password" placeholder="Nech prázdné, pokud nechceš měnit">
                     <button type="button" class="btn toggle-secret" data-target="conn-uptimeKumaPassword" aria-pressed="false">Ukázat</button>
                   </div>
                   <div class="secret-meta">
@@ -944,9 +944,9 @@ export function renderAdminHtml({ initialState }) {
                   </div>
                 </div>
                 <div class="field">
-                  <label for="conn-uptimeKumaToken">JWT token (volitelné, loginByToken)</label>
+                  <label for="conn-uptimeKumaToken">JWT token (volitelné)</label>
                   <div class="secret-wrap">
-                    <input type="password" id="conn-uptimeKumaToken" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Ponech prázdné pro zachování">
+                    <input type="password" id="conn-uptimeKumaToken" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Nech prázdné, pokud nechceš měnit">
                     <button type="button" class="btn toggle-secret" data-target="conn-uptimeKumaToken" aria-pressed="false">Ukázat</button>
                   </div>
                   <div class="secret-meta">
@@ -977,7 +977,7 @@ export function renderAdminHtml({ initialState }) {
                 <div class="field">
                   <label for="conn-externalUptimeKumaApiKey">API klíč (volitelné)</label>
                   <div class="secret-wrap">
-                    <input type="password" id="conn-externalUptimeKumaApiKey" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Ponech prázdné pro zachování">
+                    <input type="password" id="conn-externalUptimeKumaApiKey" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Nech prázdné, pokud nechceš měnit">
                     <button type="button" class="btn toggle-secret" data-target="conn-externalUptimeKumaApiKey" aria-pressed="false">Ukázat</button>
                   </div>
                   <div class="secret-meta">
@@ -992,7 +992,7 @@ export function renderAdminHtml({ initialState }) {
                 <div class="field">
                   <label for="conn-externalUptimeKumaPassword">Heslo</label>
                   <div class="secret-wrap">
-                    <input type="password" id="conn-externalUptimeKumaPassword" autocomplete="new-password" placeholder="Ponech prázdné pro zachování">
+                    <input type="password" id="conn-externalUptimeKumaPassword" autocomplete="new-password" placeholder="Nech prázdné, pokud nechceš měnit">
                     <button type="button" class="btn toggle-secret" data-target="conn-externalUptimeKumaPassword" aria-pressed="false">Ukázat</button>
                   </div>
                   <div class="secret-meta">
@@ -1001,9 +1001,9 @@ export function renderAdminHtml({ initialState }) {
                   </div>
                 </div>
                 <div class="field">
-                  <label for="conn-externalUptimeKumaToken">JWT token (volitelné, loginByToken)</label>
+                  <label for="conn-externalUptimeKumaToken">JWT token (volitelné)</label>
                   <div class="secret-wrap">
-                    <input type="password" id="conn-externalUptimeKumaToken" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Ponech prázdné pro zachování">
+                    <input type="password" id="conn-externalUptimeKumaToken" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Nech prázdné, pokud nechceš měnit">
                     <button type="button" class="btn toggle-secret" data-target="conn-externalUptimeKumaToken" aria-pressed="false">Ukázat</button>
                   </div>
                   <div class="secret-meta">
@@ -1040,13 +1040,13 @@ export function renderAdminHtml({ initialState }) {
               <table>
                 <thead>
                   <tr>
-                    <th scope="col">Host / Wildcard</th>
+                    <th scope="col">Doména / Wildcard</th>
                     <th scope="col">Název služby</th>
                     <th scope="col">Monitor ID</th>
-                    <th scope="col">Monitor Name</th>
-                    <th scope="col">Hostname</th>
+                    <th scope="col">Název monitoru</th>
+                    <th scope="col">Hostname monitoru</th>
                     <th scope="col">Popis</th>
-                    <th scope="col">Status URL</th>
+                    <th scope="col">Odkaz na status stránku</th>
                     <th scope="col">Akce</th>
                   </tr>
                 </thead>
@@ -1113,6 +1113,13 @@ export function renderAdminHtml({ initialState }) {
         if (sec < 60) return (Number.isInteger(sec) ? sec : sec.toFixed(1)) + ' s';
         const min = sec / 60;
         return (Number.isInteger(min) ? min : min.toFixed(1)) + ' min';
+      }
+
+      function pluralCs(count, one, few, many) {
+        const abs = Math.abs(Number(count) || 0);
+        if (abs === 1) return one;
+        if (abs >= 2 && abs <= 4) return few;
+        return many;
       }
 
       function formatTime(iso) {
@@ -1235,8 +1242,8 @@ export function renderAdminHtml({ initialState }) {
             'Monitoring (/metrics)',
             mon.available ? 'OK' : mon.configured ? 'ERR' : 'UNKNOWN',
             mon.available ? 'OK' : mon.configured ? 'Chyba' : 'Vypnuto',
-            (mon.monitorsCount ?? 0) + ' monitorů',
-            'Naposledy: ' + formatTime(mon.lastSuccessAt),
+            (mon.monitorsCount ?? 0) + ' ' + pluralCs(mon.monitorsCount ?? 0, 'monitor', 'monitory', 'monitorů'),
+            'Poslední kontrola: ' + formatTime(mon.lastSuccessAt),
             mon.lastError || mon.lastStatusPageError || null
           )
         );
@@ -1245,9 +1252,9 @@ export function renderAdminHtml({ initialState }) {
           makeCard(
             'Lokální UK incident',
             !ai.enabled ? 'UNKNOWN' : localT?.active ? 'DOWN' : 'UP',
-            !ai.enabled ? 'Vypnuto' : localT?.active ? 'Aktivní' : 'Klid',
-            localT?.title || (localT ? 'Slug: ' + localT.slug : 'Nenastaveno'),
-            'DOWN: ' + (ai.downCount ?? 0) + ' · Kvalifikováno: ' + (ai.qualifiedCount ?? 0),
+            !ai.enabled ? 'Vypnuto' : localT?.active ? 'Aktivní incident' : 'Bez incidentu',
+            localT?.title || (localT ? 'Stránka: ' + localT.slug : 'Nenastaveno'),
+            'Ve výpadku: ' + (ai.downCount ?? 0) + ' · K nahlášení: ' + (ai.qualifiedCount ?? 0),
             ai.lastError && String(ai.lastError).includes('local:') ? ai.lastError : null
           )
         );
@@ -1256,8 +1263,8 @@ export function renderAdminHtml({ initialState }) {
           makeCard(
             'Externí UK incident',
             !ai.enabled || !extT ? 'UNKNOWN' : extT.active ? 'DOWN' : 'UP',
-            !ai.enabled || !extT ? 'Neaktivní' : extT.active ? 'Aktivní' : 'Klid',
-            extT?.title || (extT ? 'Slug: ' + extT.slug : 'Nenastaveno'),
+            !ai.enabled || !extT ? 'Vypnuto' : extT.active ? 'Aktivní incident' : 'Bez incidentu',
+            extT?.title || (extT ? 'Stránka: ' + extT.slug : 'Nenastaveno'),
             extT && extT.incidentId !== null ? 'ID: ' + extT.incidentId : 'Bez aktivního incidentu',
             ai.lastError && String(ai.lastError).includes('external:') ? ai.lastError : null
           )
@@ -1265,18 +1272,18 @@ export function renderAdminHtml({ initialState }) {
 
         container.appendChild(
           makeCard(
-            'Sync ručních incidentů',
+            'Synchronizace ručních incidentů',
             !sync.enabled ? 'UNKNOWN' : sync.lastError ? 'ERR' : 'OK',
             !sync.enabled ? 'Vypnuto' : sync.lastError ? 'Chyba' : 'Aktivní',
-            (sync.syncedCount ?? 0) + ' zrcadlených',
-            'Naposledy: ' + formatTime(sync.lastSyncAt),
+            'Synchronizováno: ' + (sync.syncedCount ?? 0),
+            'Poslední synchronizace: ' + formatTime(sync.lastSyncAt),
             sync.lastError || null
           )
         );
 
         document.getElementById('admin-footer').textContent =
           'Soubor nastavení: ' + (state.settingsPath || '—') +
-          (state.hasSavedSettings ? ' (aktivní přepisy z WebGUI)' : ' (výchozí hodnoty z .env)') +
+          (state.hasSavedSettings ? ' (použito nastavení z WebGUI)' : ' (výchozí hodnoty z .env)') +
           ' · Poslední aktualizace: ' + formatTime(state.generatedAt);
       }
 
@@ -1379,13 +1386,13 @@ export function renderAdminHtml({ initialState }) {
               el('td', { 'data-label': 'Lokální UK' }, [
                 el('label', { className: 'check-label' }, [
                   localCb,
-                  el('span', { text: localDisabled ? 'Vše' : localMode === 'include' ? 'Hlásit' : 'Vynechat' }),
+                  el('span', { text: localDisabled ? 'Vše' : localMode === 'include' ? 'Hlásit' : 'Ignorovat' }),
                 ]),
               ]),
               el('td', { 'data-label': 'Externí UK' }, [
                 el('label', { className: 'check-label' }, [
                   extCb,
-                  el('span', { text: externalDisabled ? 'Dědí' : externalMode === 'include' ? 'Hlásit' : 'Vynechat' }),
+                  el('span', { text: externalDisabled ? 'Podle lokální' : externalMode === 'include' ? 'Hlásit' : 'Ignorovat' }),
                 ]),
               ]),
             ])
@@ -1458,7 +1465,7 @@ export function renderAdminHtml({ initialState }) {
           const cap = key.charAt(0).toUpperCase() + key.slice(1);
           const hasIt = Boolean(s['has' + cap]);
           const statusSpan = document.getElementById('status-' + key);
-          if (statusSpan) statusSpan.textContent = hasIt ? 'Stav: uloženo' : 'Stav: prázdné';
+          if (statusSpan) statusSpan.textContent = hasIt ? 'Uloženo' : 'Nenastaveno';
           const inp = document.getElementById('conn-' + key);
           if (inp) inp.value = '';
           const clr = document.getElementById('clear-' + key);
@@ -1595,7 +1602,7 @@ export function renderAdminHtml({ initialState }) {
 
         try {
           const next = await apiPost('/api/admin/settings', patch);
-          await applyNewState(next, 'Filtry monitorů byly uloženy a okamžitě aktivovány.');
+          await applyNewState(next, 'Filtry monitorů uloženy a použity.');
         } catch (err) {
           showToast('Chyba při ukládání filtrů: ' + err.message, 'err');
         }
@@ -1665,7 +1672,7 @@ export function renderAdminHtml({ initialState }) {
         e.preventDefault();
         try {
           const next = await apiPost('/api/admin/settings', gatherConnectionFields());
-          await applyNewState(next, 'Nastavení připojení bylo uloženo a aplikováno.');
+          await applyNewState(next, 'Nastavení připojení uloženo a použito.');
         } catch (err) {
           showToast('Chyba při ukládání připojení: ' + err.message, 'err');
         }
@@ -1689,7 +1696,7 @@ export function renderAdminHtml({ initialState }) {
             box.appendChild(el('div', { text: 'HTTP /metrics: ' + (res.http.metrics.ok ? 'OK (' + res.http.metrics.status + ')' : res.http.metrics.error) }));
           }
           if (res.http?.statusPage) {
-            box.appendChild(el('div', { text: 'HTTP status-page: ' + (res.http.statusPage.ok ? 'OK (' + res.http.statusPage.status + ')' : res.http.statusPage.error) }));
+            box.appendChild(el('div', { text: 'Status stránka: ' + (res.http.statusPage.ok ? 'OK (' + res.http.statusPage.status + ')' : res.http.statusPage.error) }));
           }
           if (res.socket) {
             box.appendChild(el('div', { text: 'Socket.IO: ' + (res.socket.ok ? 'Připojeno a přihlášeno' : res.socket.error) }));

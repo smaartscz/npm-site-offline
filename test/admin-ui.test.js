@@ -169,7 +169,9 @@ test('admin-ui: serves WebGUI, redacts secrets, persists & hot-reloads settings 
     assert.equal(htmlRes.status, 200);
     assert.match(htmlRes.headers.get('content-type') || '', /text\/html/);
     const html = await htmlRes.text();
-    assert.match(html, /Přehled &amp; Monitory/);
+    assert.match(html, /Přehled a monitory/);
+    assert.match(html, /Bez incidentu/);
+    assert.ok(!html.includes("'Klid'"), 'WebGUI should not use awkward "Klid" label');
     assert.match(html, /role="tablist"/);
     assert.ok(!/onclick=/i.test(html), 'WebGUI should not contain inline onclick handlers');
     assert.ok(!html.includes('super-secret-password'), 'WebGUI HTML must not leak secrets');
