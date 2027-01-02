@@ -28,6 +28,8 @@ function makeConfig(overrides = {}) {
     externalUptimeKumaPassword: '',
     externalUptimeKumaToken: '',
     externalUptimeKumaTimeoutMs: 8000,
+    externalAutoIncidentIncludeMonitors: [],
+    externalAutoIncidentExcludeMonitors: [],
     ...overrides,
   };
 }
@@ -262,4 +264,155 @@ test('auto-incident: serializes concurrent evaluate() calls so no duplicate inci
 
   assert.equal(fake.posts.length, 1);
   assert.equal(fake.posts[0].payload.id, undefined);
+});
+
+test('auto-incident: external target inherits local filters when custom external filters are empty', async () => {
+  const fake = makeFakeSocketClient();
+  const manager = createAutoIncidentManager(
+    makeConfig({
+      autoIncidentIncludeMonitors: ['Jellyfin'],
+      externalUptimeKumaUrl: 'https://status.example.com',
+      externalUptimeKumaStatusPageSlug: 'overview',
+    }),
+    { socketClient: fake, logger: silentLogger }
+  );
+  const t0 = 1_700_000_000_000;
+  const monitors = [
+    { id: '1', name: 'Jellyfin', status: 'DOWN' },
+    { id: '2', name: 'test.home', status: 'DOWN' },
+  ];
+
+  await manager.evaluate(monitors, t0);
+  const st = await manager.evaluate(monitors, t0 + 300000);
+  assert.equal(fake.posts.length, 2);
+  assert.deepEqual(
+    fake.posts.map((p) => [p.target, p.payload.title]),
+    [
+      ['local', 'Výpadek služby Jellyfin'],
+      ['external', 'Výpadek služby Jellyfin'],
+    ]
+  );
+  assert.equal(st.targets.find((t) => t.name === 'local').active, true);
+  assert.equal(st.targets.find((t) => t.name === 'external').active, true);
+});
+
+test('auto-incident: independent external whitelist keeps internal monitors local and resolves independently', async () => {
+  const fake = makeFakeSocketClient();
+  const manager = createAutoIncidentManager(
+    makeConfig({
+      externalUptimeKumaUrl: 'https://status.example.com',
+      externalUptimeKumaStatusPageSlug: 'overview',
+      externalAutoIncidentIncludeMonitors: ['Jellyfin', 'Headscale'],
+    }),
+    { socketClient: fake, logger: silentLogger }
+  );
+  const t0 = 1_700_000_000_000;
+
+  // 1. Internal monitor test.home goes down -> incident ONLY on local
+  await manager.evaluate([{ id: '1', name: 'test.home', status: 'DOWN' }], t0);
+  const st1 = await manager.evaluate([{ id: '1', name: 'test.home', status: 'DOWN' }], t0 + 300000);
+  assert.equal(fake.posts.length, 1);
+  assert.equal(fake.posts[0].target, 'local');
+  assert.equal(fake.posts[0].payload.title, 'Výpadek služby test.home');
+  assert.equal(st1.targets.find((t) => t.name === 'local').active, true);
+  assert.equal(st1.targets.find((t) => t.name === 'external').active, false);
+  assert.equal(st1.targets.find((t) => t.name === 'external').title, null);
+
+  // 2. Jellyfin also goes down -> local updates to 2 services, external creates incident ONLY for Jellyfin
+  await manager.evaluate(
+    [
+      { id: '1', name: 'test.home', status: 'DOWN' },
+      { id: '2', name: 'Jellyfin', status: 'DOWN' },
+    ],
+    t0 + 310000
+  );
+  const st2 = await manager.evaluate(
+    [
+      { id: '1', name: 'test.home', status: 'DOWN' },
+      { id: '2', name: 'Jellyfin', status: 'DOWN' },
+    ],
+    t0 + 610000
+  );
+  assert.equal(fake.posts.length, 3);
+  assert.deepEqual(
+    fake.posts.slice(1).map((p) => [p.target, p.payload.title]),
+    [
+      ['local', 'Výpadek 2 služeb'],
+      ['external', 'Výpadek služby Jellyfin'],
+    ]
+  );
+  assert.ok(!fake.posts[2].payload.content.includes('test.home'));
+  assert.equal(st2.targets.find((t) => t.name === 'external').title, 'Výpadek služby Jellyfin');
+
+  // 3. Jellyfin recovers while test.home remains down -> local updates back to test.home, external resolves independently
+  await manager.evaluate(
+    [
+      { id: '1', name: 'test.home', status: 'DOWN' },
+      { id: '2', name: 'Jellyfin', status: 'UP' },
+    ],
+    t0 + 700000
+  );
+  assert.equal(fake.resolves.length, 0);
+
+  const st3 = await manager.evaluate(
+    [
+      { id: '1', name: 'test.home', status: 'DOWN' },
+      { id: '2', name: 'Jellyfin', status: 'UP' },
+    ],
+    t0 + 760000
+  );
+  assert.equal(fake.resolves.length, 1);
+  assert.equal(fake.resolves[0].target, 'external');
+  assert.equal(st3.active, true);
+  assert.equal(st3.targets.find((t) => t.name === 'local').active, true);
+  assert.equal(st3.targets.find((t) => t.name === 'local').title, 'Výpadek služby test.home');
+  assert.equal(st3.targets.find((t) => t.name === 'external').active, false);
+  assert.equal(st3.targets.find((t) => t.name === 'external').incidentId, null);
+});
+
+test('auto-incident: supports independent external blacklist and external-only monitor', async () => {
+  // Independent external blacklist
+  const fakeExcl = makeFakeSocketClient();
+  const mgrExcl = createAutoIncidentManager(
+    makeConfig({
+      externalUptimeKumaUrl: 'https://status.example.com',
+      externalUptimeKumaStatusPageSlug: 'overview',
+      externalAutoIncidentExcludeMonitors: ['test.home'],
+    }),
+    { socketClient: fakeExcl, logger: silentLogger }
+  );
+  const t0 = 1_700_000_000_000;
+  const bothDown = [
+    { id: '1', name: 'test.home', status: 'DOWN' },
+    { id: '2', name: 'Headscale', status: 'DOWN' },
+  ];
+  await mgrExcl.evaluate(bothDown, t0);
+  await mgrExcl.evaluate(bothDown, t0 + 300000);
+  assert.deepEqual(
+    fakeExcl.posts.map((p) => [p.target, p.payload.title]),
+    [
+      ['local', 'Výpadek 2 služeb'],
+      ['external', 'Výpadek služby Headscale'],
+    ]
+  );
+
+  // Monitor excluded on local but explicitly included on external
+  const fakeExtOnly = makeFakeSocketClient();
+  const mgrExtOnly = createAutoIncidentManager(
+    makeConfig({
+      autoIncidentExcludeMonitors: ['Headscale'],
+      externalUptimeKumaUrl: 'https://status.example.com',
+      externalUptimeKumaStatusPageSlug: 'overview',
+      externalAutoIncidentIncludeMonitors: ['Headscale'],
+    }),
+    { socketClient: fakeExtOnly, logger: silentLogger }
+  );
+  await mgrExtOnly.evaluate([{ id: '2', name: 'Headscale', status: 'DOWN' }], t0);
+  const stExtOnly = await mgrExtOnly.evaluate([{ id: '2', name: 'Headscale', status: 'DOWN' }], t0 + 300000);
+  assert.deepEqual(
+    fakeExtOnly.posts.map((p) => [p.target, p.payload.title]),
+    [['external', 'Výpadek služby Headscale']]
+  );
+  assert.equal(stExtOnly.targets.find((t) => t.name === 'local').active, false);
+  assert.equal(stExtOnly.targets.find((t) => t.name === 'external').active, true);
 });

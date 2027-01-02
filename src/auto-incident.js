@@ -23,8 +23,25 @@ function monitorMatchesList(monitor, list) {
   });
 }
 
+function isMonitorTrackedForTarget(monitor, target) {
+  if (target.includeMonitors?.length > 0) {
+    if (!monitorMatchesList(monitor, target.includeMonitors)) {
+      return false;
+    }
+  }
+  if (monitorMatchesList(monitor, target.excludeMonitors)) {
+    return false;
+  }
+  return true;
+}
+
 function buildTargets(config) {
   const targets = [];
+  const localInclude = config.autoIncidentIncludeMonitors || [];
+  const localExclude = config.autoIncidentExcludeMonitors || [];
+  const extIncludeRaw = config.externalAutoIncidentIncludeMonitors || [];
+  const extExcludeRaw = config.externalAutoIncidentExcludeMonitors || [];
+  const hasCustomExternalFilter = extIncludeRaw.length > 0 || extExcludeRaw.length > 0;
 
   if (config.uptimeKumaUrl && config.uptimeKumaStatusPageSlug) {
     targets.push({
@@ -37,6 +54,8 @@ function buildTargets(config) {
       apiKey: config.uptimeKumaApiKey || '',
       timeoutMs: Math.max(config.uptimeKumaTimeoutMs || 3000, 5000),
       allowUnpinAllFallback: Boolean(config.autoIncidentAllowUnpinAllFallback),
+      includeMonitors: localInclude,
+      excludeMonitors: localExclude,
     });
   }
 
@@ -51,6 +70,8 @@ function buildTargets(config) {
       apiKey: config.externalUptimeKumaApiKey || '',
       timeoutMs: config.externalUptimeKumaTimeoutMs || 8000,
       allowUnpinAllFallback: Boolean(config.autoIncidentAllowUnpinAllFallback),
+      includeMonitors: hasCustomExternalFilter ? extIncludeRaw : localInclude,
+      excludeMonitors: hasCustomExternalFilter ? extExcludeRaw : localExclude,
     });
   }
 
@@ -82,19 +103,26 @@ function buildIncidentPayload({ qualifiedDown, config }) {
 
 /**
  * Watches monitor states from `/metrics` and automatically creates/updates/unpins
- * an incident directly in Uptime Kuma (and optionally an external Uptime Kuma)
- * after sustained outages.
+ * incidents directly in Uptime Kuma (and optionally an external Uptime Kuma)
+ * after sustained outages. Each target tracks its own filters and incident lifecycle.
  */
 export function createAutoIncidentManager(config, { socketClient, logger = console } = {}) {
   const targets = buildTargets(config);
   const enabled = Boolean(config.autoIncidentEnabled) && targets.length > 0 && Boolean(socketClient);
 
   const downSinceMap = new Map();
-  const targetIncidentIds = new Map();
   const managedLocalIncidentIds = new Set();
-  let activeIncident = null; // { signature, title, content, style, startedAtMs }
-  let recoveredSinceMs = null;
-  let lastError = null;
+  const targetStates = new Map(
+    targets.map((target) => [
+      target.name,
+      {
+        incidentId: null,
+        activeIncident: null, // { signature, title, content, style, startedAtMs }
+        recoveredSinceMs: null,
+        lastError: null,
+      },
+    ])
+  );
   let syncPromise = null;
 
   if (config.autoIncidentEnabled && targets.length === 0) {
@@ -103,90 +131,58 @@ export function createAutoIncidentManager(config, { socketClient, logger = conso
     );
   }
 
-  function isMonitorTracked(monitor) {
-    if (config.autoIncidentIncludeMonitors?.length > 0) {
-      if (!monitorMatchesList(monitor, config.autoIncidentIncludeMonitors)) {
-        return false;
-      }
-    }
-    if (monitorMatchesList(monitor, config.autoIncidentExcludeMonitors)) {
-      return false;
-    }
-    return true;
-  }
-
-  async function syncPost(qualifiedDown, signature, nowMs, { onlyMissingTargets = false } = {}) {
+  async function syncTargetPost(target, tState, qualifiedDown, signature, nowMs) {
     const payload = buildIncidentPayload({ qualifiedDown, config });
-    const targetList = onlyMissingTargets
-      ? targets.filter((target) => !targetIncidentIds.has(target.name))
-      : targets;
-    let anySuccess = false;
-    const errors = [];
-
-    for (const target of targetList) {
-      const existingId = targetIncidentIds.get(target.name);
-      const hasId = existingId !== undefined && existingId !== null;
-      try {
-        const result = await socketClient.postIncident(
-          target,
-          hasId ? { ...payload, id: existingId } : payload
-        );
-        targetIncidentIds.set(target.name, result?.id ?? existingId ?? null);
-        if (target.name === 'local' && result?.id !== undefined && result?.id !== null) {
-          managedLocalIncidentIds.add(String(result.id));
-        }
-        anySuccess = true;
-        logger.info?.(
-          `Automatický incident ${hasId ? 'aktualizován' : 'vytvořen'} na ${target.name}/${target.slug}: "${payload.title}"`
-        );
-      } catch (err) {
-        const msg = `${target.name}: ${err?.message || err}`;
-        errors.push(msg);
-        logger.warn?.(`Nepodařilo se zapsat automatický incident (${msg})`);
+    const hasId = tState.incidentId !== undefined && tState.incidentId !== null;
+    try {
+      const result = await socketClient.postIncident(
+        target,
+        hasId ? { ...payload, id: tState.incidentId } : payload
+      );
+      tState.incidentId = result?.id ?? tState.incidentId ?? null;
+      if (target.name === 'local' && result?.id !== undefined && result?.id !== null) {
+        managedLocalIncidentIds.add(String(result.id));
       }
-    }
-
-    lastError = errors.length > 0 ? errors.join('; ') : null;
-    if (anySuccess) {
-      activeIncident = {
+      tState.activeIncident = {
         signature,
         title: payload.title,
         content: payload.content,
         style: payload.style,
-        startedAtMs: activeIncident?.startedAtMs ?? nowMs,
+        startedAtMs: tState.activeIncident?.startedAtMs ?? nowMs,
       };
+      tState.lastError = null;
+      logger.info?.(
+        `Automatický incident ${hasId ? 'aktualizován' : 'vytvořen'} na ${target.name}/${target.slug}: "${payload.title}"`
+      );
+    } catch (err) {
+      const msg = `${target.name}: ${err?.message || err}`;
+      tState.lastError = msg;
+      logger.warn?.(`Nepodařilo se zapsat automatický incident (${msg})`);
     }
   }
 
-  async function syncResolve(nowMs) {
-    if (!activeIncident) return;
+  async function syncTargetResolve(target, tState, nowMs) {
+    const active = tState.activeIncident;
+    if (!active) return;
     const resolvedPayload = {
-      title: activeIncident.title,
-      content: `${activeIncident.content}\n\nVyřešeno: ${formatTimeCs(nowMs)} — všechny dotčené služby jsou opět dostupné.`,
-      style: activeIncident.style,
+      title: active.title,
+      content: `${active.content}\n\nVyřešeno: ${formatTimeCs(nowMs)} — všechny dotčené služby jsou opět dostupné.`,
+      style: active.style,
     };
-    const errors = [];
-
-    for (const target of targets) {
-      if (!targetIncidentIds.has(target.name)) continue;
-      const existingId = targetIncidentIds.get(target.name);
-      try {
-        await socketClient.resolveIncident(target, existingId, resolvedPayload);
-        targetIncidentIds.delete(target.name);
-        logger.info?.(
-          `Automatický incident odepnut na ${target.name}/${target.slug} (id=${existingId}).`
-        );
-      } catch (err) {
-        const msg = `${target.name}: ${err?.message || err}`;
-        errors.push(msg);
-        logger.warn?.(`Nepodařilo se odepnout automatický incident (${msg})`);
-      }
-    }
-
-    lastError = errors.length > 0 ? errors.join('; ') : null;
-    if (targetIncidentIds.size === 0) {
-      activeIncident = null;
-      recoveredSinceMs = null;
+    const existingId = tState.incidentId;
+    try {
+      await socketClient.resolveIncident(target, existingId, resolvedPayload);
+      tState.incidentId = null;
+      tState.activeIncident = null;
+      tState.recoveredSinceMs = null;
+      tState.lastError = null;
+      logger.info?.(
+        `Automatický incident odepnut na ${target.name}/${target.slug} (id=${existingId}).`
+      );
+    } catch (err) {
+      const msg = `${target.name}: ${err?.message || err}`;
+      tState.lastError = msg;
+      logger.warn?.(`Nepodařilo se odepnout automatický incident (${msg})`);
     }
   }
 
@@ -198,7 +194,9 @@ export function createAutoIncidentManager(config, { socketClient, logger = conso
     const runEvaluate = async () => {
       const seenKeys = new Set();
       for (const monitor of monitors) {
-        if (!isMonitorTracked(monitor)) continue;
+        if (!targets.some((target) => isMonitorTrackedForTarget(monitor, target))) {
+          continue;
+        }
         const hasId = monitor.id !== null && monitor.id !== undefined && String(monitor.id).trim() !== '';
         const key = hasId
           ? `id:${String(monitor.id).trim()}`
@@ -227,24 +225,29 @@ export function createAutoIncidentManager(config, { socketClient, logger = conso
         }
       }
 
-      const qualifiedDown = Array.from(downSinceMap.values())
-        .filter((entry) => nowMs - entry.downSinceMs >= config.autoIncidentDelayMs)
-        .sort((a, b) => String(a.name).localeCompare(String(b.name), 'cs'));
+      for (const target of targets) {
+        const tState = targetStates.get(target.name);
+        const qualifiedDown = Array.from(downSinceMap.values())
+          .filter(
+            (entry) =>
+              isMonitorTrackedForTarget(entry, target) &&
+              nowMs - entry.downSinceMs >= config.autoIncidentDelayMs
+          )
+          .sort((a, b) => String(a.name).localeCompare(String(b.name), 'cs'));
 
-      if (qualifiedDown.length > 0) {
-        recoveredSinceMs = null;
-        const signature = qualifiedDown.map((e) => e.key).sort().join('|');
-        if (!activeIncident || activeIncident.signature !== signature) {
-          await syncPost(qualifiedDown, signature, nowMs);
-        } else if (targets.some((t) => !targetIncidentIds.has(t.name))) {
-          await syncPost(qualifiedDown, signature, nowMs, { onlyMissingTargets: true });
-        }
-      } else if (activeIncident) {
-        if (recoveredSinceMs === null) {
-          recoveredSinceMs = nowMs;
-        }
-        if (nowMs - recoveredSinceMs >= config.autoIncidentResolveDelayMs) {
-          await syncResolve(nowMs);
+        if (qualifiedDown.length > 0) {
+          tState.recoveredSinceMs = null;
+          const signature = qualifiedDown.map((e) => e.key).sort().join('|');
+          if (!tState.activeIncident || tState.activeIncident.signature !== signature) {
+            await syncTargetPost(target, tState, qualifiedDown, signature, nowMs);
+          }
+        } else if (tState.activeIncident) {
+          if (tState.recoveredSinceMs === null) {
+            tState.recoveredSinceMs = nowMs;
+          }
+          if (nowMs - tState.recoveredSinceMs >= config.autoIncidentResolveDelayMs) {
+            await syncTargetResolve(target, tState, nowMs);
+          }
         }
       }
 
@@ -262,18 +265,30 @@ export function createAutoIncidentManager(config, { socketClient, logger = conso
       (entry) => nowMs - entry.downSinceMs >= config.autoIncidentDelayMs
     ).length;
 
+    const targetList = targets.map((target) => {
+      const tState = targetStates.get(target.name);
+      return {
+        name: target.name,
+        slug: target.slug,
+        active: Boolean(tState?.activeIncident),
+        title: tState?.activeIncident?.title ?? null,
+        incidentId: tState?.incidentId ?? null,
+      };
+    });
+
+    const firstActive = targetList.find((t) => t.active);
+    const errors = targets
+      .map((target) => targetStates.get(target.name)?.lastError)
+      .filter(Boolean);
+
     return {
       enabled,
-      active: Boolean(activeIncident),
+      active: Boolean(firstActive),
       downCount: downSinceMap.size,
       qualifiedCount,
-      title: activeIncident?.title ?? null,
-      targets: targets.map((t) => ({
-        name: t.name,
-        slug: t.slug,
-        incidentId: targetIncidentIds.get(t.name) ?? null,
-      })),
-      lastError,
+      title: firstActive?.title ?? null,
+      targets: targetList,
+      lastError: errors.length > 0 ? errors.join('; ') : null,
     };
   }
 

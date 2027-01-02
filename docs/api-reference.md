@@ -165,6 +165,8 @@ Endpoint pro Docker `HEALTHCHECK` a orchestrační nástroje.
       {
         "name": "local",
         "slug": "default",
+        "active": false,
+        "title": null,
         "incidentId": null
       }
     ],

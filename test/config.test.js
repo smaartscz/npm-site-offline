@@ -157,6 +157,8 @@ test('loadConfig parses AUTO_INCIDENT_*, UPTIME_KUMA_TOKEN, and EXTERNAL_UPTIME_
   assert.equal(defaults.uptimeKumaToken, '');
   assert.equal(defaults.externalUptimeKumaApiKey, '');
   assert.equal(defaults.externalUptimeKumaStatusPageSlug, '');
+  assert.deepEqual(defaults.externalAutoIncidentIncludeMonitors, []);
+  assert.deepEqual(defaults.externalAutoIncidentExcludeMonitors, []);
 
   for (const style of ['danger', 'warning', 'info', 'primary', 'light', 'dark']) {
     assert.equal(loadConfig({ AUTO_INCIDENT_STYLE: style.toUpperCase() }).autoIncidentStyle, style);
@@ -180,6 +182,8 @@ test('loadConfig parses AUTO_INCIDENT_*, UPTIME_KUMA_TOKEN, and EXTERNAL_UPTIME_
     EXTERNAL_UPTIME_KUMA_API_KEY: ' ext-api-key ',
     EXTERNAL_UPTIME_KUMA_TOKEN: ' ext-jwt ',
     EXTERNAL_UPTIME_KUMA_TIMEOUT_MS: '12000',
+    EXTERNAL_AUTO_INCIDENT_INCLUDE_MONITORS: 'Jellyfin, Headscale',
+    EXTERNAL_AUTO_INCIDENT_EXCLUDE_MONITORS: 'test.home',
   });
   assert.equal(custom.uptimeKumaToken, 'local-jwt');
   assert.equal(custom.autoIncidentEnabled, true);
@@ -195,4 +199,6 @@ test('loadConfig parses AUTO_INCIDENT_*, UPTIME_KUMA_TOKEN, and EXTERNAL_UPTIME_
   assert.equal(custom.externalUptimeKumaApiKey, 'ext-api-key');
   assert.equal(custom.externalUptimeKumaToken, 'ext-jwt');
   assert.equal(custom.externalUptimeKumaTimeoutMs, 12000);
+  assert.deepEqual(custom.externalAutoIncidentIncludeMonitors, ['Jellyfin', 'Headscale']);
+  assert.deepEqual(custom.externalAutoIncidentExcludeMonitors, ['test.home']);
 });
